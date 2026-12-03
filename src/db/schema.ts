@@ -19,8 +19,10 @@ export const migrations = [
   create table line (
     source_id integer not null references source(id),
     number integer not null,
-    page integer,
+    first_page integer,
+    last_page integer,
     text text not null,
+    check ((first_page is null) = (last_page is null) and first_page <= last_page),
     primary key (source_id, number)
   ) without rowid;
 
