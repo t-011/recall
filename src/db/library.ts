@@ -5,7 +5,7 @@ import { nodeId, sourceId, type NodeId, type SourceId } from "../library/ids.js"
 import type { Source } from "../library/source.js";
 import { studiedTree, type BookTree, type TreeNode } from "../library/tree.js";
 import type { ProposedNode } from "../planning/proposal.js";
-import { printedPages, textOf, type Book, type BookLine, type LineRange } from "../sources/book.js";
+import { printedPages, textOf, textWithPageMarks, type Book, type BookLine, type LineRange } from "../sources/book.js";
 import type { Db } from "./open.js";
 
 export interface NumberedLine {
@@ -41,7 +41,7 @@ const nodeRow = z.object({
   archived: z.number().int().nullable().transform((archivedAt) => archivedAt !== null),
 });
 const spanRow = z.object({ nodeId, first: z.number().int(), last: z.number().int() });
-const conceptRow = z.object({ id: nodeId, sourceId, title: z.string() });
+const conceptRow = z.object({ id: nodeId, sourceId, bookTitle: z.string(), title: z.string() });
 const numberedLineRow = z.object({ number: z.number().int(), text: z.string() });
 const lineRow = z
   .object({ text: z.string(), firstPage: z.number().int().nullable(), lastPage: z.number().int().nullable() })
@@ -133,7 +133,15 @@ function readStoredTree(db: Db, source: SourceId): TreeNode[] {
 export function readConcept(db: Db, id: NodeId): Concept | undefined {
   const concept = conceptRow
     .optional()
-    .parse(db.prepare("select id, source_id as sourceId, title from node where id = ? and kind = 'concept'").get(id));
+    .parse(
+      db
+        .prepare(
+          `select node.id, node.source_id as sourceId, source.title as bookTitle, node.title
+           from node join source on source.id = node.source_id
+           where node.id = ? and node.kind = 'concept'`,
+        )
+        .get(id),
+    );
   if (concept === undefined) return undefined;
   const path = z.array(z.string()).parse(
     db
@@ -159,7 +167,7 @@ export function readConcept(db: Db, id: NodeId): Concept | undefined {
   );
   const label = db.prepare("select label from page where source_id = ? and number = ?").pluck();
   const labelOf = (page: number) => z.string().optional().parse(label.get(concept.sourceId, page));
-  return { ...concept, path, pages: printedPages(lines, labelOf), text: textOf(lines) };
+  return { ...concept, path, pages: printedPages(lines, labelOf), text: textOf(lines), textWithPages: textWithPageMarks(lines, labelOf) };
 }
 
 export function readConceptLines(db: Db, id: NodeId): NumberedLine[] {

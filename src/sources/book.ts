@@ -47,9 +47,25 @@ export function textOf(lines: readonly BookLine[]): string {
   return lines.map((line) => line.text).join("\n");
 }
 
-export function printedPages(lines: readonly BookLine[], labelOf: (page: number) => string | undefined): PrintedPages | null {
+export function printedPages(lines: readonly BookLine[], labelOf: PageLabeller): PrintedPages | null {
   const first = lines[0]?.pages?.first;
   const last = lines.at(-1)?.pages?.last;
   if (first === undefined || last === undefined) return null;
-  return { first: labelOf(first) ?? String(first + 1), last: labelOf(last) ?? String(last + 1) };
+  return { first: printedLabel(first, labelOf), last: printedLabel(last, labelOf) };
+}
+
+export function textWithPageMarks(lines: readonly BookLine[], labelOf: PageLabeller): string {
+  return lines
+    .flatMap((line, index) => {
+      const page = line.pages?.first;
+      const startsPage = page !== undefined && page !== lines[index - 1]?.pages?.first;
+      return startsPage ? [`[page ${printedLabel(page, labelOf)}]`, line.text] : [line.text];
+    })
+    .join("\n");
+}
+
+type PageLabeller = (page: number) => string | undefined;
+
+function printedLabel(page: number, labelOf: PageLabeller): string {
+  return labelOf(page) ?? String(page + 1);
 }

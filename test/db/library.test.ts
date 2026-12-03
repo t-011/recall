@@ -130,19 +130,33 @@ describe("readConcept", () => {
     expect(readConcept(db, growth)).toEqual({
       id: growth,
       sourceId: source,
+      bookTitle: "A Tiny Book",
       title: "Growth",
       path: ["Arrays"],
       pages: { first: "2", last: "3" },
       text: "1.1 Growth\nDoubling keeps appends cheap on average.",
+      textWithPages: "[page 2]\n1.1 Growth\nDoubling keeps appends cheap on average.",
     });
     expect(readConcept(db, idOf(db, "concept", "Lists"))).toMatchObject({ path: [], pages: { first: "3", last: "4" } });
+  });
+
+  it("marks where each printed page starts inside the text, so a reader can cite pages", () => {
+    const db = openDb(":memory:");
+    saveBook(db, newBook);
+    expect(readConcept(db, idOf(db, "concept", "Lists"))?.textWithPages).toBe(
+      "[page 3]\nChapter 2\nLists\n[page 4]\nA list links one node to the next.",
+    );
   });
 
   it("reads no printed pages for a book without pages", () => {
     const db = openDb(":memory:");
     const pageless: Book = { ...book, pageLabels: null, lines: book.lines.map((line) => ({ ...line, pages: null })) };
     saveBook(db, { ...newBook, book: pageless });
-    expect(readConcept(db, idOf(db, "concept", "Arrays"))).toMatchObject({ pages: null, text: "Chapter 1\nArrays\nAn array is a block of slots." });
+    expect(readConcept(db, idOf(db, "concept", "Arrays"))).toMatchObject({
+      pages: null,
+      text: "Chapter 1\nArrays\nAn array is a block of slots.",
+      textWithPages: "Chapter 1\nArrays\nAn array is a block of slots.",
+    });
   });
 
   it("reads nothing for a group", () => {
