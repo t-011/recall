@@ -20,12 +20,12 @@ export interface TodaysSpend {
 }
 
 export function todaysSpend(db: Db, now: Date): TodaysSpend {
-  return { spentMicrousd: spentTodayMicrousd(db, now), capMicrousd: Math.round(readSettings(db).dailyCap * 1_000_000) };
+  const localMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return { spentMicrousd: spentSince(db, localMidnight), capMicrousd: Math.round(readSettings(db).dailyCap * 1_000_000) };
 }
 
-function spentTodayMicrousd(db: Db, now: Date): number {
-  const localMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const total = db.prepare("select coalesce(sum(cost_microusd), 0) from api_call where at >= ?").pluck().get(localMidnight.getTime());
+export function spentSince(db: Db, since: Date): number {
+  const total = db.prepare("select coalesce(sum(cost_microusd), 0) from api_call where at >= ?").pluck().get(since.getTime());
   return z.number().int().parse(total);
 }
 

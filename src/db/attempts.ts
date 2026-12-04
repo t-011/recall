@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type ProposedGrade, type ScoredIdea, scoredIdea } from "../grading/grader.js";
 import { rating, type Rating } from "../grading/rating.js";
+import type { GradePair } from "../insight/grader-agreement.js";
 import type { TitledNode } from "../library/edits.js";
 import { nodeId, type NodeId } from "../library/ids.js";
 import { type AttemptId, attemptId, type AttemptOutcome, attemptOutcome } from "../reviews/attempt.js";
@@ -156,6 +157,27 @@ export function readAttempt(db: Db, id: AttemptId): StoredAttempt | undefined {
   );
   if (graderGrade === undefined) throw new Error(`attempt ${id} is finished but has no grade from a grader`);
   return { ...basics, outcome: "finished", record: row.record, graderGrade, yours: row.yours };
+}
+
+const gradePairRow = z.object({ grader: z.string(), graders: rating, yours: rating });
+
+export function readGradePairs(db: Db): GradePair[] {
+  return z.array(gradePairRow).parse(
+    db
+      .prepare(
+        `select grader, graders, yours from (
+           select graded.grader,
+             (select rating from grade where grade.attempt_id = attempt.id and given_by = 'grader' and grade.grader = graded.grader
+              order by grade.at desc, grade.id desc limit 1) as graders,
+             ${latestRating("you")} as yours
+           from (select distinct attempt_id, grader from grade where given_by = 'grader') as graded
+           join attempt on attempt.id = graded.attempt_id
+           where attempt.outcome = 'finished'
+         )
+         where yours is not null`,
+      )
+      .all(),
+  );
 }
 
 function attemptGrade(yours: Rating | null, graders: Rating | null): AttemptGrade | null {

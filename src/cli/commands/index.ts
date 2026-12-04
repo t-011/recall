@@ -6,6 +6,7 @@ import { ingestCommand } from "./ingest.js";
 import { regradeCommand } from "./regrade.js";
 import { reviewCommand } from "./review.js";
 import { showCommand } from "./show.js";
+import { statsCommand } from "./stats.js";
 import { statusCommand } from "./status.js";
 import { suggestCommand } from "./suggest.js";
 import { treeCommand } from "./tree.js";
@@ -21,6 +22,7 @@ export const commands: readonly Command[] = [
   suggestCommand,
   treeCommand,
   showCommand,
+  statsCommand,
   tuneCommand,
   configCommand,
 ];
