@@ -17,7 +17,6 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.11.0",
     "@open-spaced-repetition/binding": "0.5.0",
     "better-sqlite3": "13.2.0",
     "pdfjs-dist": "6.5.438",

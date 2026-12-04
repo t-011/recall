@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type Idea, numberedIdeas } from "../../reviews/ideas.js";
 import { conceptText } from "../../reviews/concept-text.js";
-import { socraticRecord, type TranscriptLine } from "../../reviews/socratic/record.js";
+import { socraticRecord, transcriptText } from "../../reviews/socratic/record.js";
 import { type Grader, ideaScore } from "../grader.js";
 import { ratingFor, scoringRubric } from "./rubric.js";
 
@@ -23,8 +23,4 @@ function verdictFor(ideas: readonly Idea[]) {
 
 function ideaKey(index: number): string {
   return `idea_${index + 1}`;
-}
-
-function transcriptText(transcript: readonly TranscriptLine[]): string {
-  return transcript.map((line) => `${line.speaker === "tutor" ? "Tutor" : "Student"}: ${line.text}`).join("\n\n");
 }

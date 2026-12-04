@@ -1,5 +1,4 @@
-import type { Claude } from "../claude/claude.js";
-import { ClaudeFailure } from "../claude/failure.js";
+import { type Claude, ClaudeFailure } from "../claude/claude.js";
 import { endAttempt, finishAttempt, openAttempt, saveYourGrade } from "../db/attempts.js";
 import { countReviews, readConceptHistories, readWeights, saveWeights } from "../db/history.js";
 import { readIdeas, saveIdeas } from "../db/ideas.js";

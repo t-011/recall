@@ -1,14 +1,13 @@
-import type { EndTool } from "../../claude/conversation.js";
 import { conceptText } from "../concept-text.js";
 import { numberedIdeas } from "../ideas.js";
 import type { Material } from "../kind.js";
+import { type TranscriptLine, transcriptText } from "./record.js";
 
-export const endSession: EndTool = {
-  name: "end_session",
-  description: "End the review once every key idea has been covered or marked to revisit.",
-};
+const readyToStart = "I am ready to start.";
 
-export const readyToStart = "I am ready to start.";
+export function sessionSoFar(transcript: readonly TranscriptLine[]): string {
+  return transcript.length === 0 ? readyToStart : transcriptText(transcript);
+}
 
 export function tutorPrompt({ concept, ideas }: Material): string {
   return `Act as a personal tutor reviewing one concept with a student who has already studied it, using the maieutic (Socratic) method: teach primarily by asking questions that force the student to reason, predict, and explain — not by lecturing.
@@ -20,6 +19,10 @@ ${conceptText(concept)}
 The key ideas to cover, in order:
 
 ${numberedIdeas(ideas)}
+
+## Each turn
+
+The first message says the student is ready. After that, each message is the whole session so far, one paragraph per turn, each starting with "Tutor:" or "Student:". Put your next message to the student in reply.
 
 ## Session start
 
@@ -42,5 +45,5 @@ A separate grader reads this session afterwards, scores each key idea, and shows
 
 ## Ending
 
-When every key idea has been covered or marked to revisit, call the ${endSession.name} tool. In the same message, say in one sentence that the review is over and the grade comes next, without summing up what they got right or wrong.`;
+Set finished to false until every key idea has been covered or marked to revisit. Then set it to true, and in the same reply say in one sentence that the review is over and the grade comes next, without summing up what they got right or wrong.`;
 }

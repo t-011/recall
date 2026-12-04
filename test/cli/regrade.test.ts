@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { writeSetting } from "../../src/db/settings.js";
 import type { IdeaScore } from "../../src/grading/grader.js";
 import { testApp, type TestApp } from "../support/app.js";
-import { claudeDeclines, graderFinds, ideasFound, textSentIn, tutorSays } from "../support/claude.js";
+import { graderFinds, ideasFound, tutorSays, usageLimitMessage, usageLimitReached } from "../support/claude.js";
 import { insertAttempt } from "../support/history.js";
 import { idOf, queueIdeas, recall, saveDataStructures } from "../support/library.js";
 
@@ -59,7 +59,7 @@ describe("recall regrade", () => {
       { rating: 3, given_by: "you", grader: null },
       { rating: 2, given_by: "grader", grader: "socratic-rubric-1" },
     ]);
-    expect(textSentIn(app.sentToClaude.at(-1))).toContain(`Student: ${firstAnswer}`);
+    expect(app.sentToClaude.at(-1)?.stdin).toContain(`Student: ${firstAnswer}`);
     await recall(app, "status");
     expect(app.printed[1]).toBe("Next due after today: 2026-12-07, in 3 days.");
   });
@@ -74,14 +74,14 @@ describe("recall regrade", () => {
     expect(app.printed.at(-1)).toBe("Next review of Queues: 2026-12-06, in 2 days, moved from 2026-12-07.");
   });
 
-  test("Claude failing adds no grade and says why", async () => {
+  test("Claude Code failing adds no grade and says why", async () => {
     await reviewQueues("accept");
-    app.claudeReplies.push(claudeDeclines());
+    app.claudeReplies.push(usageLimitReached());
 
     expect(await recall(app, "regrade", "1")).toBe(1);
 
     expect(app.warned).toEqual([
-      "recall: Claude declined this request, and so did its fallback model",
+      `recall: Claude Code stopped with this error: ${usageLimitMessage}`,
       "No new grade was added, so attempt 1 keeps the grades it had.",
     ]);
     expect(gradeRows()).toHaveLength(2);

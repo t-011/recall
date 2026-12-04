@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { commands } from "../../src/cli/commands/index.js";
 import { runCli } from "../../src/cli/run.js";
-import { MissingApiKey } from "../../src/claude/transport.js";
 import { readWeights } from "../../src/db/history.js";
 import { saveIdeas } from "../../src/db/ideas.js";
 import { writeSetting } from "../../src/db/settings.js";
 import type { IdeaScore } from "../../src/grading/grader.js";
 import { testApp, type TestApp } from "../support/app.js";
-import { claudeDeclines, graderFinds, ideasFound, tutorSays } from "../support/claude.js";
+import { claudeCodeMissing, graderFinds, ideasFound, tutorSays, usageLimitMessage, usageLimitReached } from "../support/claude.js";
 import { insertNode, insertReview, insertSource } from "../support/history.js";
 import { idOf, queueIdeas, saveDataStructures } from "../support/library.js";
 
@@ -108,16 +107,27 @@ describe("recall review", () => {
     expect(grades()).toEqual([]);
   });
 
-  test("Claude failing mid-session says why, that the concept stays due, and where the answers are saved", async () => {
-    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), claudeDeclines());
+  test("Claude Code failing mid-session passes on what it said, that the concept stays due, and where the answers are saved", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), usageLimitReached());
     app.answers.push(firstAnswer);
 
     expect(await review()).toBe(1);
 
     expect(app.warned).toEqual([
-      "recall: Claude declined this request, and so did its fallback model",
+      `recall: Claude Code stopped with this error: ${usageLimitMessage}`,
       "The review stopped before it was graded, so Queues stays due. What you said is saved with attempt 1.",
     ]);
+    expect(grades()).toEqual([]);
+  });
+
+  test("Claude Code failing while grading says so after Grading..., and adds no grade", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), tutorSays("Why would a printer want that order?"), usageLimitReached());
+    app.answers.push(firstAnswer, "/done");
+
+    expect(await review()).toBe(1);
+
+    expect(app.printed.at(-1)).toBe("\nGrading...");
+    expect(app.warned[0]).toBe(`recall: Claude Code stopped with this error: ${usageLimitMessage}`);
     expect(grades()).toEqual([]);
   });
 
@@ -184,15 +194,14 @@ describe("recall review", () => {
     expect(empty.printed).toEqual(['No books yet. Add one with "recall ingest <file.pdf>".']);
   });
 
-  test("without an API key it stops before showing the concept or opening an attempt", async () => {
-    app.claude = () => {
-      throw new MissingApiKey();
-    };
+  test("with claude not installed it says to install Claude Code and log in, and the concept stays due", async () => {
+    app.claudeReplies.push(claudeCodeMissing);
 
-    await expect(review()).rejects.toThrow(MissingApiKey);
+    expect(await review()).toBe(1);
 
-    expect(app.printed).toEqual([]);
-    expect(app.db.prepare("select count(*) from attempt").pluck().get()).toBe(0);
+    expect(app.warned[0]).toBe("recall: Claude Code is not installed, so recall cannot reach Claude. Install Claude Code, then run claude once to log in.");
+    expect(app.warned[1]).toMatch(/^The review stopped before it was graded, so Queues stays due\./);
+    expect(grades()).toEqual([]);
   });
 
   test("tunes the schedule after the review that brings the count to 100, and says so", async () => {

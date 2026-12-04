@@ -46,7 +46,7 @@ function reviews(app: App, attempts: readonly PastAttempt[]): string[] {
       ? "no graded reviews yet"
       : `${notRatedAgain(lastThirtyDays)} not rated Again in the last 30 days, ${notRatedAgain(graded)} all time`;
   return section("Reviews", [
-    ["attempts", failed === 0 ? outcomes : `${outcomes} (Claude refused, was unreachable or answered in the wrong shape)`],
+    ["attempts", failed === 0 ? outcomes : `${outcomes} (Claude Code was missing, stopped with an error or answered in the wrong shape)`],
     ["retention", retention],
     ["reviews due", reviewsDueThisWeek(app)],
   ]);

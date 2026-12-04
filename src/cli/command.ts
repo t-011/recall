@@ -11,7 +11,7 @@ export interface App {
   db: Db;
   terminal: Terminal;
   now(): Date;
-  claude(): Claude;
+  claude: Claude;
 }
 
 export type ExitCode = 0 | 1 | 2;

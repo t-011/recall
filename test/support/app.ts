@@ -1,17 +1,15 @@
-import { type Claude, openClaude } from "../../src/claude/claude.js";
-import type { MessageRequest } from "../../src/claude/request.js";
+import { type ClaudeCodeExit, type ClaudeCodeRun, openClaude } from "../../src/claude/claude.js";
 import type { App, Terminal } from "../../src/cli/command.js";
 import { openDb } from "../../src/db/open.js";
-import { scriptedClaude } from "./claude.js";
+import { scriptedClaudeCode } from "./claude.js";
 
 export interface TestApp extends App {
   printed: string[];
   warned: string[];
   questions: string[];
   answers: string[];
-  sentToClaude: MessageRequest[];
-  claudeReplies: unknown[];
-  claude(): Claude;
+  sentToClaude: ClaudeCodeRun[];
+  claudeReplies: ClaudeCodeExit[];
   setNow(date: Date): void;
 }
 
@@ -29,13 +27,12 @@ export function testApp({ answers = [], now = new Date("2026-12-04T09:00:00") }:
       return queue.shift() ?? null;
     },
   };
-  const db = openDb(":memory:");
-  const scripted = scriptedClaude();
+  const scripted = scriptedClaudeCode();
   return {
-    db,
+    db: openDb(":memory:"),
     terminal,
     now: () => clock,
-    claude: () => openClaude(scripted.transport),
+    claude: openClaude(scripted.run, { PATH: "/usr/bin:/bin", HOME: "/Users/student" }),
     printed,
     warned,
     questions,

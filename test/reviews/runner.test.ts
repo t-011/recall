@@ -1,12 +1,21 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import type { MessageRequest } from "../../src/claude/request.js";
 import { readConceptHistories } from "../../src/db/history.js";
 import type { Concept } from "../../src/library/concept.js";
 import { runAttempt } from "../../src/reviews/runner.js";
 import { socraticTutor, studentTurnLimit } from "../../src/reviews/socratic/kind.js";
 import { testApp, type TestApp } from "../support/app.js";
-import { claudeDeclines, graderFinds, ideasFound, textSentIn, tutorSays } from "../support/claude.js";
+import {
+  asksForTutorTurn,
+  claudeCodeMissing,
+  claudeCodePrints,
+  graderFinds,
+  ideasFound,
+  systemPromptOf,
+  tutorSays,
+  usageLimitMessage,
+  usageLimitReached,
+} from "../support/claude.js";
 import { queueIdeas, saveDataStructures } from "../support/library.js";
 
 const opening = "What do you remember about queues?";
@@ -21,7 +30,7 @@ beforeEach(() => {
 });
 
 function review() {
-  return runAttempt({ db: app.db, claude: app.claude(), terminal: app.terminal, now: app.now, kind: socraticTutor, concept: queues });
+  return runAttempt({ db: app.db, claude: app.claude, terminal: app.terminal, now: app.now, kind: socraticTutor, concept: queues });
 }
 
 const attemptRow = z.object({
@@ -43,16 +52,16 @@ function grades() {
   return app.db.prepare("select attempt_id, rating, given_by, grader, feedback, idea_scores from grade order by id").all();
 }
 
-function tutorRequests(): MessageRequest[] {
-  return app.sentToClaude.filter((request) => request.tools !== undefined);
-}
-
-function systemText(request: MessageRequest | undefined): string {
-  return z.array(z.object({ text: z.string() })).parse(request?.system)[0]?.text ?? "";
+function tutorTurns() {
+  return app.sentToClaude.filter(asksForTutorTurn);
 }
 
 function transcript(...lines: [speaker: "tutor" | "student", text: string][]) {
   return { transcript: lines.map(([speaker, text]) => ({ speaker, text })) };
+}
+
+function reviewsOfQueues() {
+  return readConceptHistories(app.db).find((concept) => concept.id === queues.id)?.reviews;
 }
 
 describe("a graded session", () => {
@@ -99,11 +108,30 @@ describe("a graded session", () => {
     ]);
   });
 
-  test("ends when the tutor calls its end tool, without asking for another answer", async () => {
+  test("each tutor turn sends the tutor prompt as the system prompt and the whole session so far as plain text", async () => {
     app.claudeReplies.push(
       ideasFound(queueIdeas),
       tutorSays(opening),
-      tutorSays("That covers it. Your grade comes next.", { endsSession: true }),
+      tutorSays("Why would a printer want that order?"),
+      graderFinds(["recalled", "recalled", "prompted"], "You explained the order."),
+    );
+    app.answers.push(firstAnswer, "/done", "");
+
+    await review();
+
+    const [first, second] = tutorTurns();
+    expect(systemPromptOf(first)).toContain("Act as a personal tutor");
+    for (const idea of queueIdeas) expect(systemPromptOf(first)).toContain(idea);
+    expect(systemPromptOf(second)).toBe(systemPromptOf(first));
+    expect(first?.stdin).toBe("I am ready to start.");
+    expect(second?.stdin).toBe(`Tutor: ${opening}\n\nStudent: ${firstAnswer}`);
+  });
+
+  test("ends when the tutor marks its reply finished, without asking for another answer", async () => {
+    app.claudeReplies.push(
+      ideasFound(queueIdeas),
+      tutorSays(opening),
+      tutorSays("That covers it. Your grade comes next.", { finished: true }),
       graderFinds(["recalled", "recalled", "recalled"], "All three ideas, unprompted."),
     );
     app.answers.push(firstAnswer, "");
@@ -113,6 +141,7 @@ describe("a graded session", () => {
     expect(result).toMatchObject({ outcome: "graded", rating: 4 });
     expect(app.questions.filter((question) => question === "> ")).toHaveLength(1);
     expect(app.printed).toContain("\nThat covers it. Your grade comes next.");
+    expect(attempts()[0]?.record).toEqual(transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "That covers it. Your grade comes next."]));
   });
 
   test("never sends a blank answer to the tutor", async () => {
@@ -121,7 +150,7 @@ describe("a graded session", () => {
 
     await review();
 
-    expect(tutorRequests().map((request) => request.messages.at(-1)?.content)).toEqual([expect.any(String), firstAnswer]);
+    expect(tutorTurns().map((run) => run.stdin)).toEqual(["I am ready to start.", `Tutor: ${opening}\n\nStudent: ${firstAnswer}`]);
   });
 
   test(`ends after answer ${studentTurnLimit} without sending it to the tutor, and the grader still sees it`, async () => {
@@ -137,19 +166,20 @@ describe("a graded session", () => {
     const result = await review();
 
     expect(result).toMatchObject({ outcome: "graded", rating: 2 });
-    expect(tutorRequests()).toHaveLength(studentTurnLimit);
+    expect(tutorTurns()).toHaveLength(studentTurnLimit);
+    expect(tutorTurns().at(-1)?.stdin).not.toContain(`Student: answer ${studentTurnLimit}`);
     expect(app.questions.filter((question) => question === "> ")).toHaveLength(studentTurnLimit);
-    expect(textSentIn(app.sentToClaude.at(-1))).toContain(`Student: answer ${studentTurnLimit}`);
+    expect(app.sentToClaude.at(-1)?.stdin).toContain(`Student: answer ${studentTurnLimit}`);
     expect(attempts()[0]?.record).toMatchObject({ transcript: expect.arrayContaining([{ speaker: "student", text: `answer ${studentTurnLimit}` }]) });
   });
 });
 
 describe("the grader", () => {
-  test("sees the concept, its ideas and the transcript as plain text, but never the tutor's prompt or thinking", async () => {
+  test("sees the concept, its ideas and the transcript as plain text, but never the tutor's prompt", async () => {
     app.claudeReplies.push(
       ideasFound(queueIdeas),
-      tutorSays(opening, { thinking: "the student skipped the cost of the ends" }),
-      tutorSays("What does adding at the back cost?", { thinking: "probe the second idea next" }),
+      tutorSays(opening),
+      tutorSays("What does adding at the back cost?"),
       tutorSays("Who would want that order?"),
       graderFinds(["recalled", "prompted", "missed"], "You had the order."),
     );
@@ -157,18 +187,19 @@ describe("the grader", () => {
 
     await review();
 
-    const graderRequest = app.sentToClaude.at(-1);
-    const sentToGrader = textSentIn(graderRequest);
-    const tutorSystem = systemText(tutorRequests()[0]);
-    expect(graderRequest?.tools).toBeUndefined();
-    expect(systemText(graderRequest)).not.toBe(tutorSystem);
-    for (const instruction of tutorSystem.split("\n").filter((line) => line.startsWith("- "))) expect(sentToGrader).not.toContain(instruction);
-    expect(sentToGrader).not.toContain("the student skipped the cost of the ends");
-    expect(sentToGrader).not.toContain("probe the second idea next");
-    const prompt = String(graderRequest?.messages[0]?.content);
-    for (const idea of queueIdeas) expect(prompt).toContain(idea);
-    expect(prompt).toContain("[page 13]\nAdding at the back and removing from the front both take constant time.");
-    expect(prompt).toContain(`Tutor: ${opening}\n\nStudent: ${firstAnswer}\n\nTutor: What does adding at the back cost?\n\nStudent: Constant time.\n\nTutor: Who would want that order?`);
+    const graderRun = app.sentToClaude.at(-1);
+    const tutorSystem = systemPromptOf(tutorTurns()[0]);
+    expect(graderRun !== undefined && asksForTutorTurn(graderRun)).toBe(false);
+    expect(systemPromptOf(graderRun)).not.toBe(tutorSystem);
+    for (const instruction of tutorSystem.split("\n").filter((line) => line.startsWith("- "))) {
+      expect(systemPromptOf(graderRun)).not.toContain(instruction);
+      expect(graderRun?.stdin).not.toContain(instruction);
+    }
+    for (const idea of queueIdeas) expect(graderRun?.stdin).toContain(idea);
+    expect(graderRun?.stdin).toContain("[page 13]\nAdding at the back and removing from the front both take constant time.");
+    expect(graderRun?.stdin).toContain(
+      `Tutor: ${opening}\n\nStudent: ${firstAnswer}\n\nTutor: What does adding at the back cost?\n\nStudent: Constant time.\n\nTutor: Who would want that order?`,
+    );
   });
 });
 
@@ -186,7 +217,7 @@ describe("key ideas", () => {
     expect(second).toMatchObject({ outcome: "graded" });
     expect(app.sentToClaude).toHaveLength(7);
     expect(app.db.prepare("select text from idea order by position").pluck().all()).toEqual(queueIdeas);
-    const secondTutorPrompt = systemText(tutorRequests().at(-1));
+    const secondTutorPrompt = systemPromptOf(tutorTurns().at(-1));
     for (const idea of queueIdeas) expect(secondTutorPrompt).toContain(idea);
   });
 
@@ -213,7 +244,7 @@ describe("a session that ends without a grade", () => {
       record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"]),
     });
     expect(grades()).toEqual([]);
-    expect(readConceptHistories(app.db).find((concept) => concept.id === queues.id)?.reviews).toEqual([]);
+    expect(reviewsOfQueues()).toEqual([]);
   });
 
   test("closing the input quits the same way", async () => {
@@ -225,16 +256,31 @@ describe("a session that ends without a grade", () => {
     expect(attempts()[0]).toMatchObject({ outcome: "quit", record: transcript(["tutor", opening]) });
   });
 
-  test("Claude declining mid-session stores the attempt as failed with what was said, and the concept stays due", async () => {
-    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), claudeDeclines());
+  test("Claude Code failing mid-session stores the attempt as failed with what was said, and the concept stays due", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), usageLimitReached());
     app.answers.push(firstAnswer);
 
     const result = await review();
 
-    expect(result).toMatchObject({ outcome: "failed", failure: { message: "Claude declined this request, and so did its fallback model" } });
+    expect(result).toMatchObject({ outcome: "failed", failure: { message: `Claude Code stopped with this error: ${usageLimitMessage}` } });
     expect(attempts()[0]).toMatchObject({ outcome: "failed", record: transcript(["tutor", opening], ["student", firstAnswer]) });
     expect(grades()).toEqual([]);
-    expect(readConceptHistories(app.db).find((concept) => concept.id === queues.id)?.reviews).toEqual([]);
+    expect(reviewsOfQueues()).toEqual([]);
+  });
+
+  test("Claude Code failing while grading stores the finished conversation as failed, with no grade", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), tutorSays("Why that order?"), usageLimitReached());
+    app.answers.push(firstAnswer, "/done");
+
+    const result = await review();
+
+    expect(result.outcome).toBe("failed");
+    expect(attempts()[0]).toMatchObject({
+      outcome: "failed",
+      record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"]),
+    });
+    expect(grades()).toEqual([]);
+    expect(reviewsOfQueues()).toEqual([]);
   });
 
   test("a grader answer that leaves an idea unscored stores the finished conversation as failed, with no grade", async () => {
@@ -250,5 +296,25 @@ describe("a session that ends without a grade", () => {
       record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"]),
     });
     expect(grades()).toEqual([]);
+  });
+
+  test("a tutor reply with no structured output stores the attempt as failed with what was said", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), claudeCodePrints({ result: "Why that order?" }));
+    app.answers.push(firstAnswer);
+
+    const result = await review();
+
+    expect(result.outcome === "failed" && result.failure.message).toContain("Claude's answer did not have the shape recall asked for.");
+    expect(attempts()[0]).toMatchObject({ outcome: "failed", record: transcript(["tutor", opening], ["student", firstAnswer]) });
+  });
+
+  test("claude not installed stores a failed attempt with nothing said, and the concept stays due", async () => {
+    app.claudeReplies.push(claudeCodeMissing);
+
+    const result = await review();
+
+    expect(result.outcome === "failed" && result.failure.message).toContain("Install Claude Code, then run claude once to log in.");
+    expect(attempts()[0]).toMatchObject({ outcome: "failed", record: null });
+    expect(reviewsOfQueues()).toEqual([]);
   });
 });

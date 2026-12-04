@@ -1,56 +1,65 @@
-import type { MessageRequest } from "../../src/claude/request.js";
-import type { Transport } from "../../src/claude/transport.js";
+import { z } from "zod";
+import type { ClaudeCodeExit, ClaudeCodeRun, RunClaudeCode } from "../../src/claude/claude.js";
 import type { IdeaScore } from "../../src/grading/grader.js";
 
-export interface ScriptedClaude {
-  transport: Transport;
-  sent: MessageRequest[];
-  replies: unknown[];
+export interface ScriptedClaudeCode {
+  run: RunClaudeCode;
+  sent: ClaudeCodeRun[];
+  replies: ClaudeCodeExit[];
 }
 
-export function scriptedClaude(): ScriptedClaude {
-  const sent: MessageRequest[] = [];
-  const replies: unknown[] = [];
-  const transport: Transport = {
-    send: async (request) => {
-      sent.push(request);
-      if (replies.length === 0) throw new Error("the test gave Claude no reply for this request");
-      return replies.shift();
-    },
+export function scriptedClaudeCode(): ScriptedClaudeCode {
+  const sent: ClaudeCodeRun[] = [];
+  const replies: ClaudeCodeExit[] = [];
+  const run: RunClaudeCode = (sentRun) => {
+    sent.push(sentRun);
+    const reply = replies.shift();
+    if (reply === undefined) throw new Error("the test gave Claude Code no reply for this run");
+    return reply;
   };
-  return { transport, sent, replies };
+  return { run, sent, replies };
 }
 
-function message(content: unknown[], stopReason: "end_turn" | "tool_use" | "refusal" = "end_turn") {
-  return {
-    id: "msg_scripted",
-    type: "message",
-    role: "assistant",
-    stop_reason: stopReason,
-    content,
-  };
+export function claudeCodePrints(result: Record<string, unknown>, code = 0): ClaudeCodeExit {
+  return { kind: "exited", code, stdout: JSON.stringify({ type: "result", subtype: "success", is_error: false, ...result }), stderr: "" };
 }
 
-export function tutorSays(text: string, { endsSession = false, thinking = "" } = {}) {
-  const words = text === "" ? [] : [{ type: "text", text }];
-  const thought = [{ type: "thinking", thinking, signature: "signature-from-the-api" }];
-  if (!endsSession) return message([...thought, ...words]);
-  return message([...thought, ...words, { type: "tool_use", id: "toolu_end", name: "end_session", input: {} }], "tool_use");
+function answered(structuredOutput: unknown): ClaudeCodeExit {
+  return claudeCodePrints({ result: "", structured_output: structuredOutput });
 }
 
-export function claudeDeclines() {
-  return message([], "refusal");
+export function tutorSays(reply: string, { finished = false } = {}): ClaudeCodeExit {
+  return answered({ reply, finished });
 }
 
-export function ideasFound(ideas: string[]) {
-  return message([{ type: "text", text: JSON.stringify({ ideas }) }]);
+export function ideasFound(ideas: string[]): ClaudeCodeExit {
+  return answered({ ideas });
 }
 
-export function graderFinds(scores: IdeaScore[], feedback: string) {
+export function graderFinds(scores: IdeaScore[], feedback: string): ClaudeCodeExit {
   const ideas = Object.fromEntries(scores.map((score, index) => [`idea_${index + 1}`, score]));
-  return message([{ type: "text", text: JSON.stringify({ ideas, feedback }) }]);
+  return answered({ ideas, feedback });
 }
 
-export function textSentIn(request: MessageRequest | undefined): string {
-  return JSON.stringify(request ?? null);
+export const usageLimitMessage = "You've hit your limit · resets 6pm";
+
+export function usageLimitReached(): ClaudeCodeExit {
+  return claudeCodePrints({ is_error: true, result: usageLimitMessage }, 1);
+}
+
+export const claudeCodeMissing: ClaudeCodeExit = { kind: "not installed" };
+
+function valueOf(flag: string, run: ClaudeCodeRun | undefined): string {
+  const at = run?.args.indexOf(flag) ?? -1;
+  return at === -1 ? "" : (run?.args[at + 1] ?? "");
+}
+
+export function systemPromptOf(run: ClaudeCodeRun | undefined): string {
+  return valueOf("--system-prompt", run);
+}
+
+const objectSchema = z.object({ properties: z.record(z.string(), z.unknown()) });
+
+export function asksForTutorTurn(run: ClaudeCodeRun): boolean {
+  return Object.hasOwn(objectSchema.parse(JSON.parse(valueOf("--json-schema", run))).properties, "finished");
 }

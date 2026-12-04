@@ -29,11 +29,10 @@ export const reviewCommand: Command = {
     }
     const concept = readConcept(app.db, next);
     if (concept === undefined) throw new Error(`concept ${next} is due but cannot be read`);
-    const claude = app.claude();
     const [kind] = reviewKinds;
     app.terminal.print(`${concept.title} (${[concept.bookTitle, ...printedPages(concept)].join(", ")})`);
     app.terminal.print(`Answer in your own words. Type ${sessionCommands.finish} for your grade, or ${sessionCommands.quit} to stop without one.`);
-    return reportResult(app, concept, await runAttempt({ db: app.db, claude, terminal: app.terminal, now: app.now, kind, concept }));
+    return reportResult(app, concept, await runAttempt({ db: app.db, claude: app.claude, terminal: app.terminal, now: app.now, kind, concept }));
   },
 };
 

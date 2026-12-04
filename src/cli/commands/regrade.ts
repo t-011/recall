@@ -1,4 +1,4 @@
-import { ClaudeFailure } from "../../claude/failure.js";
+import { ClaudeFailure } from "../../claude/claude.js";
 import { saveGraderGrade } from "../../db/attempts.js";
 import { readIdeas } from "../../db/ideas.js";
 import { readConcept } from "../../db/library.js";
@@ -47,9 +47,8 @@ export const regradeCommand: Command = {
 };
 
 async function gradeAgain(app: App, grader: Grader, evidence: Evidence, attempt: AttemptId): Promise<ProposedGrade | undefined> {
-  const claude = app.claude();
   try {
-    return await grader.grade(evidence, claude);
+    return await grader.grade(evidence, app.claude);
   } catch (error) {
     if (!(error instanceof ClaudeFailure)) throw error;
     app.terminal.warn(`recall: ${error.message}`);

@@ -48,7 +48,7 @@ describe("recall stats on a small known history", () => {
   test("reviews: each outcome, the share not rated Again since Nov 5 and in all, and how many are due on each of 7 days", () => {
     expect(section("Reviews")).toEqual([
       "Reviews",
-      "  attempts     5 graded, 1 quit, 1 failed (Claude refused, was unreachable or answered in the wrong shape)",
+      "  attempts     5 graded, 1 quit, 1 failed (Claude Code was missing, stopped with an error or answered in the wrong shape)",
       "  retention    75% (3 of 4) not rated Again in the last 30 days, 60% (3 of 5) all time",
       "  reviews due  today 2, Sat 1, Sun 1, Mon 0, Tue 0, Wed 0, Thu 0",
     ]);
