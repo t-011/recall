@@ -55,6 +55,14 @@ describe("recall grade", () => {
     ]);
   });
 
+  test("a due date moved into the past says how long ago it was", async () => {
+    const attempt = insertReview(app.db, { node: queues.id, endedAt: new Date("2026-12-01T09:00:00"), rating: 3 });
+
+    await recall(app, "grade", String(attempt), "1");
+
+    expect(app.printed.at(-1)).toBe("Next review of Queues: 2026-12-02, 2 days ago, moved from 2026-12-04.");
+  });
+
   test("says when the grade moves no due date", async () => {
     const attempt = reviewOfQueuesAcceptedAsGood();
 

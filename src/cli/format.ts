@@ -29,7 +29,8 @@ export function dateAndDaysAway(date: CalendarDate, now: Date): string {
   const days = daysBetween(calendarDateOf(now), date);
   if (days === 0) return `${date}, today`;
   if (days === 1) return `${date}, tomorrow`;
-  return `${date}, in ${days} days`;
+  if (days === -1) return `${date}, yesterday`;
+  return days > 0 ? `${date}, in ${days} days` : `${date}, ${-days} days ago`;
 }
 
 export function untilMidnight(now: Date): string {
