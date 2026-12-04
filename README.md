@@ -29,8 +29,16 @@ recall keeps its data in `~/.recall/recall.db`. To use another file, set `RECALL
 | `recall` | Same as `recall status`. |
 | `recall status` | Shows what is due today, the next due date, today's spend against the daily cap, and how many books and concepts you have. |
 | `recall ingest <file> [--yes]` | Reads a bookmarked PDF and proposes a concept tree. You can save it, edit it in your editor, or stop. `--yes` saves without asking. |
-| `recall tree [<book>]` | Shows the concept tree of each book, with the id of every part. |
+| `recall tree [--all] [<book>]` | Shows the concept tree of each book, with the id of every part. `--all` also shows archived parts. |
+| `recall tree <edit> …` | Reshapes a tree: `rename`, `move`, `group`, `add`, `split`, `merge`, `archive` and `restore`. `recall tree log` lists every edit, and `recall tree help` shows how to call each one. A split or merged concept keeps the reviews of the concepts it came from. |
+| `recall show <id>` | Shows a concept's text with the book's line numbers, to pick a line to split at. |
 | `recall review` | Reviews the next due concept with the Socratic tutor, grades it, and shows the next due date. |
+| `recall history [<id>]` | Lists past reviews, newest first, with each one's grade, who gave it, and what it cost. |
+| `recall grade <attempt> <1-4>` | Sets your own grade on a past review. Your grade decides the schedule. |
+| `recall regrade <attempt>` | Grades a past review again with the current grader, and shows the old grade beside the new one. |
+| `recall suggest` | Suggests concepts to split or merge, from how you did on their key ideas in your last 3 reviews. |
+| `recall stats` | Shows spend, retention, how often you agreed with the grader, how much of each ingested tree you changed, and the state of the schedule. |
+| `recall tune` | Fits the schedule to your own reviews now. recall also does this by itself at 100 graded reviews, and again each time the count doubles. It runs on your machine and never calls Claude. |
 | `recall config [<setting> [<value>]]` | Shows or changes a setting. |
 | `recall help` | Lists every command. |
 
@@ -39,7 +47,7 @@ In a review, answer each question in your own words. Type `/done` when you want 
 Settings:
 
 - `daily-cap` is the most recall may spend on Claude each day, in US dollars. The default is `2`. A review stops when it reaches the cap, and the concept stays due.
-- `grade-override` lets you accept the grader's grade or type your own after each review. The default is `on`.
+- `grade-override` lets you accept the grader's grade or type your own after each review, and allows `recall grade` later. The default is `on`. Turn it off if you want the grader's grade to stand every time, so that you can't let yourself off easy.
 
 ## Credits
 
