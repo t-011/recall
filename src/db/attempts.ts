@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ProposedGrade } from "../grading/grader.js";
+import { type ProposedGrade, type ScoredIdea, scoredIdea } from "../grading/grader.js";
 import { rating, type Rating } from "../grading/rating.js";
 import type { TitledNode } from "../library/edits.js";
 import { nodeId, type NodeId } from "../library/ids.js";
@@ -65,6 +65,74 @@ export function readPastAttempts(db: Db, onConcept?: NodeId): PastAttempt[] {
     )
     .all({ concept: onConcept ?? null });
   return z.array(pastAttemptRow).parse(rows);
+}
+
+export interface StoredGraderGrade {
+  rating: Rating;
+  grader: string;
+  at: Date;
+  ideas: ScoredIdea[];
+}
+
+interface AttemptBasics {
+  id: AttemptId;
+  concept: TitledNode;
+  kind: string;
+}
+
+export type StoredAttempt =
+  | (AttemptBasics & { outcome: "finished"; record: Json | null; graderGrade: StoredGraderGrade; yours: Rating | null })
+  | (AttemptBasics & { outcome: Exclude<AttemptOutcome, "finished"> | null });
+
+const storedJson = z
+  .string()
+  .transform((text): unknown => JSON.parse(text))
+  .pipe(z.json());
+
+const storedAttemptRow = z.object({
+  id: attemptId,
+  conceptId: nodeId,
+  conceptTitle: z.string(),
+  kind: z.string(),
+  outcome: attemptOutcome.nullable(),
+  record: storedJson.nullable(),
+  yours: rating.nullable(),
+});
+
+const graderGradeRow = z.object({
+  rating,
+  grader: z.string(),
+  at: z.number().int().transform((ms) => new Date(ms)),
+  ideas: z
+    .string()
+    .nullable()
+    .transform((text): unknown => (text === null ? [] : JSON.parse(text)))
+    .pipe(z.array(scoredIdea)),
+});
+
+export function readAttempt(db: Db, id: AttemptId): StoredAttempt | undefined {
+  const row = storedAttemptRow.optional().parse(
+    db
+      .prepare(
+        `select attempt.id, attempt.node_id as conceptId, node.title as conceptTitle, attempt.kind, attempt.outcome, attempt.record,
+           ${latestRating("you")} as yours
+         from attempt join node on node.id = attempt.node_id where attempt.id = ?`,
+      )
+      .get(id),
+  );
+  if (row === undefined) return undefined;
+  const basics = { id: row.id, concept: { id: row.conceptId, title: row.conceptTitle }, kind: row.kind };
+  if (row.outcome !== "finished") return { ...basics, outcome: row.outcome };
+  const graderGrade = graderGradeRow.optional().parse(
+    db
+      .prepare(
+        `select rating, grader, at, idea_scores as ideas from grade
+         where attempt_id = ? and given_by = 'grader' order by at desc, id desc limit 1`,
+      )
+      .get(id),
+  );
+  if (graderGrade === undefined) throw new Error(`attempt ${id} is finished but has no grade from a grader`);
+  return { ...basics, outcome: "finished", record: row.record, graderGrade, yours: row.yours };
 }
 
 function attemptGrade(yours: Rating | null, graders: Rating | null): AttemptGrade | null {
