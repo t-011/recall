@@ -7,6 +7,7 @@ import { type AttemptResult, runAttempt, sessionCommands } from "../../reviews/r
 import { pickNext, reviewStatus, scheduleConcepts } from "../../schedule/queue.js";
 import { type App, type Command, type ExitCode, UsageError } from "../command.js";
 import { dateAndDaysAway, dollars, noBooksYet, spentToday, untilMidnight } from "../format.js";
+import { suggestionsAbout } from "./suggest.js";
 
 export const reviewCommand: Command = {
   name: "review",
@@ -51,6 +52,7 @@ function reportResult(app: App, concept: Concept, result: AttemptResult): ExitCo
     case "graded":
       app.terminal.print(`Next review of ${concept.title}: ${dateAndDaysAway(result.dueOn, app.now())}.`);
       if (result.tunedOnReviews !== null) app.terminal.print(`The schedule was tuned to your ${result.tunedOnReviews} reviews.`);
+      for (const suggestion of suggestionsAbout(app.db, concept.id)) app.terminal.print(suggestion);
       return 0;
     case "quit":
       app.terminal.print(`\nStopped without a grade, so ${concept.title} stays due.`);

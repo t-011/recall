@@ -3,12 +3,13 @@ import { commands } from "../../src/cli/commands/index.js";
 import { runCli } from "../../src/cli/run.js";
 import { MissingApiKey } from "../../src/claude/transport.js";
 import { readWeights } from "../../src/db/history.js";
+import { saveIdeas } from "../../src/db/ideas.js";
 import { writeSetting } from "../../src/db/settings.js";
 import type { IdeaScore } from "../../src/grading/grader.js";
 import { testApp, type TestApp } from "../support/app.js";
 import { claudeDeclines, graderFinds, ideasFound, tutorSays } from "../support/claude.js";
 import { insertApiCall, insertNode, insertReview, insertSource } from "../support/history.js";
-import { queueIdeas, saveDataStructures } from "../support/library.js";
+import { idOf, queueIdeas, saveDataStructures } from "../support/library.js";
 
 const opening = "What do you remember about queues?";
 const firstAnswer = "The first item in is the first one out, and both ends are cheap to use.";
@@ -187,6 +188,39 @@ describe("recall review", () => {
     expect(await review()).toBe(0);
     expect(app.printed).toEqual(["Nothing is due. The next concept comes due on 2026-12-07, in 3 days."]);
     expect(app.sentToClaude).toHaveLength(requestsSoFar);
+  });
+
+  test("after a graded review that completes a pattern, suggests splitting the concept, with the command", async () => {
+    const queues = idOf(app, "Queues");
+    saveIdeas(app.db, queues, queueIdeas);
+    insertReview(app.db, { node: queues, endedAt: new Date("2026-11-20T09:00:00"), rating: 1, ideas: ["recalled", "recalled", "missed"] });
+    insertReview(app.db, { node: queues, endedAt: new Date("2026-11-21T09:00:00"), rating: 1, ideas: ["recalled", "recalled", "prompted"] });
+    app.claudeReplies.push(tutorSays(opening), graderFinds(["recalled", "recalled", "missed"], "You missed who a queue suits."));
+    app.answers.push("/done", "");
+
+    expect(await review()).toBe(0);
+
+    expect(app.printed.at(-2)).toMatch(/^Next review of Queues: /);
+    expect(app.printed.at(-1)).toBe(
+      `Split Queues (${queues})? On each of your last 3 reviews you recalled its first 2 ideas and needed help with the other 1. ` +
+        `recall cannot tell where in the text they divide, so this cuts it at its middle line: recall tree split ${queues} 3`,
+    );
+  });
+
+  test("keeps quiet about suggestions for other concepts", async () => {
+    const stacks = idOf(app, "Stacks");
+    for (const day of [1, 2, 3]) {
+      insertReview(app.db, { node: stacks, endedAt: new Date(2026, 11, day, 9), rating: 4, ideas: ["recalled", "missed"] });
+    }
+    scriptOneExchange();
+    app.answers.push(firstAnswer, "/done", "");
+
+    expect(await review()).toBe(0);
+
+    expect(app.printed[0]).toBe("Queues (Data Structures, pp. 12–13)");
+    expect(app.printed.at(-1)).toMatch(/^Next review of Queues: /);
+    await runCli(["suggest"], app, commands);
+    expect(app.printed.at(-1)).toMatch(/^Split Stacks /);
   });
 
   test("says how to add a book when there are none", async () => {
