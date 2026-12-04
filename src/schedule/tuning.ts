@@ -5,11 +5,15 @@ import { type CurrentWeights, type FsrsWeights, fsrsWeights } from "./weights.js
 export const reviewsBeforeFirstTuning = 100;
 
 export function shouldTune(reviewCount: number, current: CurrentWeights): boolean {
+  return reviewCount >= reviewsForNextTuning(current);
+}
+
+export function reviewsForNextTuning(current: CurrentWeights): number {
   switch (current.kind) {
     case "default":
-      return reviewCount >= reviewsBeforeFirstTuning;
+      return reviewsBeforeFirstTuning;
     case "tuned":
-      return reviewCount >= 2 * current.reviewCount;
+      return 2 * current.reviewCount;
   }
 }
 
