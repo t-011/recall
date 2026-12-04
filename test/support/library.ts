@@ -2,7 +2,9 @@ import { z } from "zod";
 import { commands } from "../../src/cli/commands/index.js";
 import type { ExitCode } from "../../src/cli/command.js";
 import { runCli } from "../../src/cli/run.js";
-import { listSources, readTree, saveBook, type NewBook } from "../../src/db/library.js";
+import { listSources, readConcept, readTree, saveBook, type NewBook } from "../../src/db/library.js";
+import type { Db } from "../../src/db/open.js";
+import type { Concept } from "../../src/library/concept.js";
 import { nodeId, type NodeId } from "../../src/library/ids.js";
 import type { TreeNode } from "../../src/library/tree.js";
 import type { BookLine } from "../../src/sources/book.js";
@@ -107,4 +109,44 @@ export function lineageRows(app: TestApp): [number, number][] {
   return z
     .array(z.tuple([z.number(), z.number()]))
     .parse(app.db.prepare("select ancestor_id, descendant_id from lineage order by ancestor_id, descendant_id").raw().all());
+}
+
+export const queueIdeas = [
+  "A queue hands items out in the order they arrived.",
+  "Adding at the back and removing from the front both take constant time.",
+  "A queue suits work that must be served fairly, such as print jobs.",
+];
+
+function dataStructures(at: Date): NewBook {
+  return {
+    reader: "pdf",
+    sha256: "d".repeat(64),
+    fileName: "structures.pdf",
+    title: "Data Structures",
+    book: {
+      title: "Data Structures",
+      lines: [
+        { text: "Queues", pages: { first: 0, last: 0 } },
+        { text: "A queue hands items out in the order they arrived.", pages: { first: 0, last: 0 } },
+        { text: "Adding at the back and removing from the front both take constant time.", pages: { first: 1, last: 1 } },
+        { text: "Print jobs wait in a queue so each is served in turn.", pages: { first: 1, last: 1 } },
+        { text: "Stacks", pages: { first: 2, last: 2 } },
+        { text: "A stack hands back the item added most recently.", pages: { first: 2, last: 2 } },
+      ],
+      pageLabels: ["12", "13", "14"],
+      sections: [],
+    },
+    tree: [
+      { kind: "concept", title: "Queues", lines: { first: 0, last: 3 } },
+      { kind: "concept", title: "Stacks", lines: { first: 4, last: 5 } },
+    ],
+    at,
+  };
+}
+
+export function saveDataStructures(db: Db, at: Date): { queues: Concept; stacks: Concept } {
+  const source = saveBook(db, dataStructures(at));
+  const [queues, stacks] = readTree(db, source).map((node) => readConcept(db, node.id));
+  if (queues === undefined || stacks === undefined) throw new Error("the Data Structures book did not save two concepts");
+  return { queues, stacks };
 }
