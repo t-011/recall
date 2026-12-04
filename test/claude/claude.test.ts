@@ -33,6 +33,7 @@ describe("a question to Claude", () => {
     ]);
     expect(run?.args.at(-2)).toBe("--json-schema");
     expect(JSON.parse(run?.args.at(-1) ?? "")).toMatchObject({
+      $schema: "http://json-schema.org/draft-07/schema#",
       type: "object",
       properties: { score: { enum: ["recalled", "missed"] }, feedback: { type: "string" } },
       required: ["score", "feedback"],

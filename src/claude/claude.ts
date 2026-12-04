@@ -45,7 +45,7 @@ export function openClaude(run: RunClaudeCode, env: NodeJS.ProcessEnv): Claude {
   const childEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !hiddenFromClaudeCode.includes(name)));
   return {
     async answer({ system, prompt, schema }) {
-      const args = [...printMode, "--system-prompt", system, "--json-schema", JSON.stringify(z.toJSONSchema(schema))];
+      const args = [...printMode, "--system-prompt", system, "--json-schema", JSON.stringify(z.toJSONSchema(schema, { target: "draft-7" }))];
       const answered = schema.safeParse(structuredOutput(run({ args, stdin: prompt, cwd: tmpdir(), env: childEnv })));
       if (!answered.success) throw new ClaudeFailure(`Claude's answer did not have the shape recall asked for.\n${z.prettifyError(answered.error)}`);
       return answered.data;
