@@ -6,6 +6,7 @@ import type { PrintedPages } from "../../sources/book.js";
 import type { Command } from "../command.js";
 import { runCli } from "../run.js";
 import { treeEditCommands } from "./tree-edits.js";
+import { treeLogCommand } from "./tree-log.js";
 
 export interface TreeRow {
   label: string;
@@ -23,7 +24,7 @@ export function formatTreeRows(rows: readonly TreeRow[]): string[] {
   });
 }
 
-const treeSubcommands: readonly Command[] = [...treeEditCommands];
+const treeSubcommands: readonly Command[] = [...treeEditCommands, treeLogCommand];
 
 export const treeCommand: Command = {
   name: "tree",

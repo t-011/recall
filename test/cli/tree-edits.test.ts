@@ -320,6 +320,7 @@ describe("recall tree help", () => {
       "tree merge <id> <id>… [--title <title>]",
       "tree archive <id>",
       "tree restore <id>",
+      "tree log [<book>]",
     ]);
   });
 });
