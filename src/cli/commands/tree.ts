@@ -1,8 +1,11 @@
-import { listSources, readConcept, readTree } from "../../db/library.js";
+import { readBookTrees, readConcept } from "../../db/library.js";
 import type { Db } from "../../db/open.js";
-import type { TreeNode } from "../../library/tree.js";
+import { sourceMatches } from "../../library/source.js";
+import { studiedTree, type TreeNode } from "../../library/tree.js";
 import type { PrintedPages } from "../../sources/book.js";
 import type { Command } from "../command.js";
+import { runCli } from "../run.js";
+import { treeEditCommands } from "./tree-edits.js";
 
 export interface TreeRow {
   label: string;
@@ -20,37 +23,42 @@ export function formatTreeRows(rows: readonly TreeRow[]): string[] {
   });
 }
 
+const treeSubcommands: readonly Command[] = [...treeEditCommands];
+
 export const treeCommand: Command = {
   name: "tree",
-  usage: "tree [<book>]",
-  summary: "show the concept trees of your books, with the id of every part",
+  usage: "tree [--all] [<book>]",
+  summary: 'show the concept trees of your books, with the id of every part. "recall tree help" lists the ways to edit them',
   async run(app, args) {
-    const query = args.join(" ");
-    const sources = listSources(app.db);
-    if (sources.length === 0) {
+    const [first] = args;
+    if (first === "help" || treeSubcommands.some((command) => command.name === first)) return runCli(args, app, treeSubcommands);
+    const withArchived = args.includes("--all");
+    const query = args.filter((arg) => arg !== "--all").join(" ");
+    const books = readBookTrees(app.db);
+    if (books.length === 0) {
       app.terminal.print('No books yet. Add one with "recall ingest <file.pdf>".');
       return 0;
     }
-    const matching = sources.filter((source) =>
-      [source.title, source.fileName].some((name) => name.toLowerCase().includes(query.toLowerCase())),
-    );
+    const matching = books.filter((book) => sourceMatches(book.source, query));
     if (matching.length === 0) {
       app.terminal.warn(`recall: no book matches "${query}". Run "recall tree" to list them all.`);
       return 1;
     }
-    matching.forEach((source, index) => {
+    matching.forEach(({ source, tree }, index) => {
       if (index > 0) app.terminal.print("");
       app.terminal.print(`${source.title} (${source.fileName})`);
-      for (const line of formatTreeRows(savedRows(app.db, readTree(app.db, source.id), 0))) app.terminal.print(line);
+      const shown = withArchived ? tree : studiedTree(tree);
+      for (const line of formatTreeRows(savedRows(app.db, shown, 0, false))) app.terminal.print(line);
     });
     return 0;
   },
 };
 
-function savedRows(db: Db, nodes: readonly TreeNode[], depth: number): TreeRow[] {
+function savedRows(db: Db, nodes: readonly TreeNode[], depth: number, archivedAbove: boolean): TreeRow[] {
   return nodes.flatMap((node) => {
-    const row = { label: String(node.id), depth, title: node.title };
-    if (node.kind === "group") return [{ ...row, concept: null }, ...savedRows(db, node.children, depth + 1)];
+    const archived = archivedAbove || node.archived;
+    const row = { label: String(node.id), depth, title: archived ? `${node.title} (archived)` : node.title };
+    if (node.kind === "group") return [{ ...row, concept: null }, ...savedRows(db, node.children, depth + 1, archived)];
     const concept = readConcept(db, node.id);
     return [{ ...row, concept: concept === undefined ? null : { pages: concept.pages, chars: concept.text.length } }];
   });
