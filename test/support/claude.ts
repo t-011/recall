@@ -23,7 +23,7 @@ export function scriptedClaude(): ScriptedClaude {
   return { transport, sent, replies };
 }
 
-function message(content: unknown[], stopReason: "end_turn" | "tool_use" = "end_turn") {
+function message(content: unknown[], stopReason: "end_turn" | "tool_use" | "refusal" = "end_turn") {
   return {
     id: "msg_scripted",
     type: "message",
@@ -40,6 +40,10 @@ export function tutorSays(text: string, { endsSession = false, thinking = "" } =
   const thought = [{ type: "thinking", thinking, signature: "signature-from-the-api" }];
   if (!endsSession) return message([...thought, ...words]);
   return message([...thought, ...words, { type: "tool_use", id: "toolu_end", name: "end_session", input: {} }], "tool_use");
+}
+
+export function claudeDeclines() {
+  return message([], "refusal");
 }
 
 export function ideasFound(ideas: string[]) {

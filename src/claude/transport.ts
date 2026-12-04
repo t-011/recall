@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { ClaudeFailure } from "./failure.js";
 import type { MessageRequest } from "./request.js";
 
 export interface Transport {
@@ -14,7 +15,7 @@ export class MissingApiKey extends Error {
   }
 }
 
-export class ClaudeUnavailable extends Error {}
+export class ClaudeUnavailable extends ClaudeFailure {}
 
 const environment = z.object({ ANTHROPIC_API_KEY: z.string().trim().min(1) });
 

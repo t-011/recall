@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type AssistantContent, assistantContent } from "./conversation.js";
+import { ClaudeFailure } from "./failure.js";
 import type { TokenCounts } from "./prices.js";
 
 export interface BilledModel {
@@ -15,13 +16,19 @@ export interface ParsedReply {
   billed: BilledModel[];
 }
 
-export class UnusableReply extends Error {
+export class UnusableReply extends ClaudeFailure {
   constructor(readonly stopReason: string | null) {
     super(
       stopReason === "refusal"
         ? "Claude declined this request, and so did its fallback model"
         : `Claude stopped before it finished replying (${stopReason ?? "no reason given"})`,
     );
+  }
+}
+
+export class MisshapenAnswer extends ClaudeFailure {
+  constructor(problem: z.ZodError) {
+    super(`Claude's answer did not have the shape recall asked for.\n${z.prettifyError(problem)}`);
   }
 }
 

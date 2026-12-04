@@ -6,7 +6,7 @@ import { readWeights } from "../../src/db/history.js";
 import { writeSetting } from "../../src/db/settings.js";
 import type { IdeaScore } from "../../src/grading/grader.js";
 import { testApp, type TestApp } from "../support/app.js";
-import { graderFinds, ideasFound, tutorSays } from "../support/claude.js";
+import { claudeDeclines, graderFinds, ideasFound, tutorSays } from "../support/claude.js";
 import { insertApiCall, insertNode, insertReview, insertSource } from "../support/history.js";
 import { queueIdeas, saveDataStructures } from "../support/library.js";
 
@@ -138,6 +138,19 @@ describe("recall review", () => {
 
     expect(app.printed.at(-1)).toBe("\nGrading...");
     expect(app.warned[0]).toBe("recall: the daily cap stopped this review before it was graded, so Queues stays due.");
+    expect(grades()).toEqual([]);
+  });
+
+  test("Claude failing mid-session says why, that the concept stays due, and where the answers are saved", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), claudeDeclines());
+    app.answers.push(firstAnswer);
+
+    expect(await review()).toBe(1);
+
+    expect(app.warned).toEqual([
+      "recall: Claude declined this request, and so did its fallback model",
+      "The review stopped before it was graded, so Queues stays due. What you said is saved with attempt 1.",
+    ]);
     expect(grades()).toEqual([]);
   });
 

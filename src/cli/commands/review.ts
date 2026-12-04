@@ -59,6 +59,10 @@ function reportResult(app: App, concept: Concept, result: AttemptResult): ExitCo
       app.terminal.warn(`recall: the daily cap stopped this review before it was graded, so ${concept.title} stays due.`);
       app.terminal.warn(result.cap.message);
       return 1;
+    case "failed":
+      app.terminal.warn(`recall: ${result.failure.message}`);
+      app.terminal.warn(`The review stopped before it was graded, so ${concept.title} stays due. What you said is saved with attempt ${result.attemptId}.`);
+      return 1;
   }
 }
 

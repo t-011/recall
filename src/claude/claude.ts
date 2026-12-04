@@ -4,7 +4,7 @@ import { recordApiCalls, todaysSpend } from "../db/spend.js";
 import type { AttemptId } from "../reviews/attempt.js";
 import { type Conversation, withTurn } from "./conversation.js";
 import { costMicrousd } from "./prices.js";
-import { type ParsedReply, parseReply, UnusableReply } from "./reply.js";
+import { MisshapenAnswer, type ParsedReply, parseReply, UnusableReply } from "./reply.js";
 import { answerRequest, conversationRequest, type MessageRequest, type Question } from "./request.js";
 import type { Transport } from "./transport.js";
 
@@ -69,7 +69,9 @@ export function openClaude(db: Db, transport: Transport, now: () => Date): Claud
     },
     async answer(question, callFor) {
       const reply = await send(answerRequest(question), callFor);
-      return question.schema.parse(JSON.parse(reply.text));
+      const answered = question.schema.safeParse(JSON.parse(reply.text));
+      if (!answered.success) throw new MisshapenAnswer(answered.error);
+      return answered.data;
     },
   };
 }

@@ -73,7 +73,7 @@ export const migrations = [
     kind text not null,
     started_at integer not null,
     ended_at integer,
-    outcome text check (outcome in ('finished', 'capped', 'quit')),
+    outcome text check (outcome in ('finished', 'capped', 'quit', 'failed')),
     record text,
     check ((ended_at is null) = (outcome is null))
   );

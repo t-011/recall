@@ -8,7 +8,7 @@ import type { Concept } from "../../src/library/concept.js";
 import { runAttempt } from "../../src/reviews/runner.js";
 import { socraticTutor, studentTurnLimit } from "../../src/reviews/socratic/kind.js";
 import { testApp, type TestApp } from "../support/app.js";
-import { graderFinds, ideasFound, textSentIn, tutorSays } from "../support/claude.js";
+import { claudeDeclines, graderFinds, ideasFound, textSentIn, tutorSays } from "../support/claude.js";
 import { queueIdeas, saveDataStructures } from "../support/library.js";
 
 const opening = "What do you remember about queues?";
@@ -197,6 +197,15 @@ describe("key ideas", () => {
     const secondTutorPrompt = systemText(tutorRequests().at(-1));
     for (const idea of queueIdeas) expect(secondTutorPrompt).toContain(idea);
   });
+
+  test("keep the first six when Claude finds more", async () => {
+    const seven = ["One.", "Two.", "Three.", "Four.", "Five.", "Six.", "Seven."];
+    app.claudeReplies.push(ideasFound(seven), tutorSays(opening));
+
+    await review();
+
+    expect(app.db.prepare("select text from idea order by position").pluck().all()).toEqual(seven.slice(0, 6));
+  });
 });
 
 describe("a session that ends without a grade", () => {
@@ -256,6 +265,33 @@ describe("a session that ends without a grade", () => {
     });
     expect(grades()).toEqual([]);
     expect(spendPurposes()).toEqual(["ideas", "tutor", "tutor"]);
+  });
+
+  test("Claude declining mid-session stores the attempt as failed with what was said, and the concept stays due", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), claudeDeclines());
+    app.answers.push(firstAnswer);
+
+    const result = await review();
+
+    expect(result).toMatchObject({ outcome: "failed", failure: { message: "Claude declined this request, and so did its fallback model" } });
+    expect(attempts()[0]).toMatchObject({ outcome: "failed", record: transcript(["tutor", opening], ["student", firstAnswer]) });
+    expect(grades()).toEqual([]);
+    expect(readConceptHistories(app.db).find((concept) => concept.id === queues.id)?.reviews).toEqual([]);
+  });
+
+  test("a grader answer that leaves an idea unscored stores the finished conversation as failed, with no grade", async () => {
+    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), tutorSays("Why that order?"), graderFinds(["recalled", "recalled"], "One idea short."));
+    app.answers.push(firstAnswer, "/done");
+
+    const result = await review();
+
+    expect(result.outcome).toBe("failed");
+    expect(result.outcome === "failed" && result.failure.message).toContain("Claude's answer did not have the shape recall asked for.");
+    expect(attempts()[0]).toMatchObject({
+      outcome: "failed",
+      record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"]),
+    });
+    expect(grades()).toEqual([]);
   });
 
   test("the daily cap reached before the tutor's first question stores a capped attempt with no record", async () => {

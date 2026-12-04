@@ -14,7 +14,7 @@ export interface Idea {
 
 export const ideasPerConcept = { fewest: 3, most: 6 } as const;
 
-const keyIdeas = z.object({ ideas: z.array(z.string().min(1)).min(ideasPerConcept.fewest).max(ideasPerConcept.most) });
+const keyIdeas = z.object({ ideas: z.array(z.string().min(1)).min(1) });
 
 const system = `You choose the key ideas a student must be able to explain to show they understand one concept from a book they have studied. A tutor will question the student about each idea, and a grader will check whether the student stated each one.
 
@@ -22,7 +22,7 @@ Choose ${ideasPerConcept.fewest} to ${ideasPerConcept.most} ideas, fewer for a s
 
 export async function findIdeas(claude: Claude, concept: Concept, attemptId: AttemptId): Promise<string[]> {
   const found = await claude.answer({ system, prompt: conceptText(concept), schema: keyIdeas }, { purpose: "ideas", attemptId });
-  return found.ideas;
+  return found.ideas.slice(0, ideasPerConcept.most);
 }
 
 export function numberedIdeas(ideas: readonly Idea[]): string {

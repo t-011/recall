@@ -1,4 +1,5 @@
 import { CapReached, type Claude } from "../claude/claude.js";
+import { ClaudeFailure } from "../claude/failure.js";
 import { endAttempt, finishAttempt, openAttempt, saveYourGrade } from "../db/attempts.js";
 import { countReviews, readConceptHistories, readWeights, saveWeights } from "../db/history.js";
 import { readIdeas, saveIdeas } from "../db/ideas.js";
@@ -31,9 +32,14 @@ export interface Attempt {
 export type AttemptResult =
   | { outcome: "graded"; attemptId: AttemptId; rating: Rating; dueOn: CalendarDate; tunedOnReviews: number | null }
   | { outcome: "capped"; attemptId: AttemptId; cap: CapReached }
-  | { outcome: "quit"; attemptId: AttemptId };
+  | { outcome: "quit"; attemptId: AttemptId }
+  | { outcome: "failed"; attemptId: AttemptId; failure: ClaudeFailure };
 
-type Reviewed = { outcome: "graded"; grade: ProposedGrade } | { outcome: "capped"; cap: CapReached } | { outcome: "quit" };
+type Reviewed =
+  | { outcome: "graded"; grade: ProposedGrade }
+  | { outcome: "capped"; cap: CapReached }
+  | { outcome: "quit" }
+  | { outcome: "failed"; failure: ClaudeFailure };
 
 export const sessionCommands = { finish: "/done", quit: "/quit" } as const;
 
@@ -64,9 +70,14 @@ async function tutorAndGrade({ db, claude, terminal, now, kind, concept }: Attem
     finishAttempt(db, attemptId, { record: session.record(), at: endedAt, grade: { ...grade, grader: kind.grader.name, at: now() } });
     return { outcome: "graded", grade };
   } catch (error) {
-    if (!(error instanceof CapReached)) throw error;
-    endAttempt(db, attemptId, { outcome: "capped", record: session?.record() ?? null, at: now() });
-    return { outcome: "capped", cap: error };
+    const record = session?.record() ?? null;
+    if (error instanceof CapReached) {
+      endAttempt(db, attemptId, { outcome: "capped", record, at: now() });
+      return { outcome: "capped", cap: error };
+    }
+    if (!(error instanceof ClaudeFailure)) throw error;
+    endAttempt(db, attemptId, { outcome: "failed", record, at: now() });
+    return { outcome: "failed", failure: error };
   }
 }
 
