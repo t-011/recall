@@ -1,10 +1,12 @@
 import { type App, type Command, type ExitCode, UsageError } from "./command.js";
 
+const defaultCommand = "status";
+
 export async function runCli(args: string[], app: App, commands: readonly Command[]): Promise<ExitCode> {
-  const [name, ...rest] = args;
+  const [name = defaultCommand, ...rest] = args;
   const command = commands.find((candidate) => candidate.name === name);
   if (command === undefined) {
-    const known = name === undefined || name === "help";
+    const known = name === "help";
     if (!known) app.terminal.warn(`recall: unknown command "${name}"`);
     printHelp(app, commands);
     return known ? 0 : 2;

@@ -3,6 +3,7 @@ import { configCommand } from "./config.js";
 import { ingestCommand } from "./ingest.js";
 import { reviewCommand } from "./review.js";
 import { showCommand } from "./show.js";
+import { statusCommand } from "./status.js";
 import { treeCommand } from "./tree.js";
 
-export const commands: readonly Command[] = [ingestCommand, reviewCommand, treeCommand, showCommand, configCommand];
+export const commands: readonly Command[] = [statusCommand, ingestCommand, reviewCommand, treeCommand, showCommand, configCommand];
