@@ -150,13 +150,21 @@ export function endAttempt(db: Db, id: AttemptId, ending: { outcome: Exclude<Att
 }
 
 export function finishAttempt(db: Db, id: AttemptId, finished: { record: Json; at: Date; grade: GraderGrade }): void {
-  const { grade } = finished;
   db.transaction(() => {
     writeEnding(db, id, { outcome: "finished", record: finished.record, at: finished.at });
-    db.prepare(
-      "insert into grade (attempt_id, at, rating, given_by, grader, feedback, idea_scores) values (?, ?, ?, 'grader', ?, ?, ?)",
-    ).run(id, grade.at.getTime(), grade.rating, grade.grader, grade.feedback, JSON.stringify(grade.ideas));
+    saveGraderGrade(db, id, finished.grade);
   })();
+}
+
+export function saveGraderGrade(db: Db, id: AttemptId, grade: GraderGrade): void {
+  db.prepare("insert into grade (attempt_id, at, rating, given_by, grader, feedback, idea_scores) values (?, ?, ?, 'grader', ?, ?, ?)").run(
+    id,
+    grade.at.getTime(),
+    grade.rating,
+    grade.grader,
+    grade.feedback,
+    JSON.stringify(grade.ideas),
+  );
 }
 
 export function saveYourGrade(db: Db, id: AttemptId, grade: { rating: Rating; at: Date }): void {
