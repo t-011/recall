@@ -15,6 +15,16 @@ export function spentToday({ spentMicrousd, capMicrousd }: TodaysSpend): string 
   return `Spent today: ${dollars(spentMicrousd)} of the ${dollars(capMicrousd)} daily cap.`;
 }
 
+export function columns(rows: readonly (readonly string[])[], rightAligned: readonly number[] = []): string[] {
+  const widths = (rows[0] ?? []).map((_, index) => Math.max(...rows.map((row) => row[index]?.length ?? 0)));
+  return rows.map((row) =>
+    row
+      .map((cell, index) => (rightAligned.includes(index) ? cell.padStart(widths[index] ?? 0) : cell.padEnd(widths[index] ?? 0)))
+      .join("  ")
+      .trimEnd(),
+  );
+}
+
 export function dateAndDaysAway(date: CalendarDate, now: Date): string {
   const days = daysBetween(calendarDateOf(now), date);
   if (days === 0) return `${date}, today`;

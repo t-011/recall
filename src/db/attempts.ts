@@ -1,13 +1,75 @@
+import { z } from "zod";
 import type { ProposedGrade } from "../grading/grader.js";
-import type { Rating } from "../grading/rating.js";
-import type { NodeId } from "../library/ids.js";
-import { type AttemptId, attemptId, type AttemptOutcome } from "../reviews/attempt.js";
+import { rating, type Rating } from "../grading/rating.js";
+import type { TitledNode } from "../library/edits.js";
+import { nodeId, type NodeId } from "../library/ids.js";
+import { type AttemptId, attemptId, type AttemptOutcome, attemptOutcome } from "../reviews/attempt.js";
 import type { Json } from "../reviews/kind.js";
 import type { Db } from "./open.js";
 
 export interface GraderGrade extends ProposedGrade {
   grader: string;
   at: Date;
+}
+
+export type AttemptGrade = { by: "grader"; rating: Rating } | { by: "you"; rating: Rating; graders: Rating | null };
+
+export interface PastAttempt {
+  id: AttemptId;
+  concept: TitledNode;
+  startedAt: Date;
+  outcome: AttemptOutcome | null;
+  grade: AttemptGrade | null;
+  costMicrousd: number;
+}
+
+const latestRating = (givenBy: "grader" | "you") =>
+  `(select rating from grade where grade.attempt_id = attempt.id and given_by = '${givenBy}' order by grade.at desc, grade.id desc limit 1)`;
+
+const pastAttemptRow = z
+  .object({
+    id: attemptId,
+    conceptId: nodeId,
+    conceptTitle: z.string(),
+    startedAt: z.number().int(),
+    outcome: attemptOutcome.nullable(),
+    graders: rating.nullable(),
+    yours: rating.nullable(),
+    costMicrousd: z.number().int(),
+  })
+  .transform(
+    (row): PastAttempt => ({
+      id: row.id,
+      concept: { id: row.conceptId, title: row.conceptTitle },
+      startedAt: new Date(row.startedAt),
+      outcome: row.outcome,
+      grade: attemptGrade(row.yours, row.graders),
+      costMicrousd: row.costMicrousd,
+    }),
+  );
+
+export function readPastAttempts(db: Db, onConcept?: NodeId): PastAttempt[] {
+  const rows = db
+    .prepare(
+      `with recursive inherited (node_id) as (
+         select @concept
+         union
+         select lineage.ancestor_id from lineage join inherited on lineage.descendant_id = inherited.node_id
+       )
+       select attempt.id, attempt.node_id as conceptId, node.title as conceptTitle, attempt.started_at as startedAt, attempt.outcome,
+         ${latestRating("grader")} as graders, ${latestRating("you")} as yours,
+         (select coalesce(sum(cost_microusd), 0) from api_call where api_call.attempt_id = attempt.id) as costMicrousd
+       from attempt join node on node.id = attempt.node_id
+       where @concept is null or attempt.node_id in (select node_id from inherited)
+       order by attempt.started_at desc, attempt.id desc`,
+    )
+    .all({ concept: onConcept ?? null });
+  return z.array(pastAttemptRow).parse(rows);
+}
+
+function attemptGrade(yours: Rating | null, graders: Rating | null): AttemptGrade | null {
+  if (yours !== null) return { by: "you", rating: yours, graders };
+  return graders === null ? null : { by: "grader", rating: graders };
 }
 
 export function openAttempt(db: Db, attempt: { conceptId: NodeId; kind: string; at: Date }): AttemptId {
