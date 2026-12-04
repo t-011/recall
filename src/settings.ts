@@ -1,12 +1,6 @@
 import { z } from "zod";
 
 export const settingDefinitions = {
-  dailyCap: {
-    key: "daily-cap",
-    help: "US dollars recall may spend on Claude each day",
-    fallback: "2",
-    schema: z.coerce.number().positive(),
-  },
   gradeOverride: {
     key: "grade-override",
     help: "after a review, let you replace the grader's grade with your own",
@@ -24,7 +18,7 @@ export function parseSettings(stored: ReadonlyMap<string, string>): Settings {
     const { key, fallback, schema } = settingDefinitions[name];
     return schema.parse(stored.get(key) ?? fallback) as Settings[Name];
   };
-  return { dailyCap: value("dailyCap"), gradeOverride: value("gradeOverride") };
+  return { gradeOverride: value("gradeOverride") };
 }
 
 export function settingNamed(key: string): SettingName | undefined {

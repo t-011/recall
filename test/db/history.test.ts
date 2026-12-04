@@ -87,12 +87,12 @@ test("the latest grade counts when the same giver grades an attempt twice", () =
   expect(reviewsOf(byYou)?.map((review) => review.rating)).toEqual([1]);
 });
 
-test("capped, quit and unfinished attempts are not reviews, even when graded", () => {
+test("failed, quit and unfinished attempts are not reviews, even when graded", () => {
   const studied = concept(0);
-  const capped = insertAttempt(db, { node: studied, startedAt: monday, ended: { at: minutesAfter(monday, 5), outcome: "capped" } });
+  const failed = insertAttempt(db, { node: studied, startedAt: monday, ended: { at: minutesAfter(monday, 5), outcome: "failed" } });
   const quit = insertAttempt(db, { node: studied, startedAt: tuesday, ended: { at: minutesAfter(tuesday, 5), outcome: "quit" } });
   const open = insertAttempt(db, { node: studied, startedAt: wednesday });
-  for (const attempt of [capped, quit, open]) insertGrade(db, { attempt, at: wednesday, rating: 3, givenBy: "you" });
+  for (const attempt of [failed, quit, open]) insertGrade(db, { attempt, at: wednesday, rating: 3, givenBy: "you" });
   insertReview(db, { node: studied, endedAt: minutesAfter(wednesday, 30), rating: 2 });
 
   expect(reviewsOf(studied)?.map((review) => review.endedAt)).toEqual([minutesAfter(wednesday, 30)]);

@@ -74,31 +74,6 @@ describe("recall regrade", () => {
     expect(app.printed.at(-1)).toBe("Next review of Queues: 2026-12-06, in 2 days, moved from 2026-12-07.");
   });
 
-  test("its cost is the attempt's, and counts toward the daily cap", async () => {
-    await reviewQueues("accept");
-    scriptRegrade(["recalled", "recalled", "prompted"]);
-
-    await recall(app, "regrade", "1");
-
-    expect(app.db.prepare("select purpose, attempt_id from api_call order by id desc limit 1").get()).toEqual({ purpose: "grader", attempt_id: 1 });
-    await recall(app, "history");
-    expect(app.printed[1]).toContain("$0.05  Queues");
-  });
-
-  test("a reached cap adds no grade and says why", async () => {
-    await reviewQueues("accept");
-    writeSetting(app.db, "daily-cap", "0.04");
-    scriptRegrade(["missed", "missed", "missed"]);
-
-    expect(await recall(app, "regrade", "1")).toBe(1);
-
-    expect(app.warned).toEqual([
-      "recall: recall has spent $0.04 on Claude today, which reaches the daily cap of $0.04. Try again tomorrow, or raise the cap with: recall config daily-cap <dollars>",
-      "No new grade was added, so attempt 1 keeps the grades it had.",
-    ]);
-    expect(gradeRows()).toHaveLength(2);
-  });
-
   test("Claude failing adds no grade and says why", async () => {
     await reviewQueues("accept");
     app.claudeReplies.push(claudeDeclines());

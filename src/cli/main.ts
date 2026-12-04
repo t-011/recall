@@ -11,7 +11,7 @@ import { openTerminal } from "./terminal.js";
 const db = openDb(process.env["RECALL_DB"] || join(homedir(), ".recall", "recall.db"));
 const terminal = openTerminal();
 const now = () => new Date();
-const claude = () => openClaude(db, transportFromEnvironment(process.env), now);
+const claude = () => openClaude(transportFromEnvironment(process.env));
 
 runCli(process.argv.slice(2), { db, terminal, now, claude }, commands)
   .then(

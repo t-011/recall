@@ -11,11 +11,11 @@ function tempDbPath(): string {
 test("opening creates the file and its folder, and reopening keeps the data", () => {
   const path = tempDbPath();
   const first = openDb(path);
-  first.prepare("insert into setting (key, value) values ('daily-cap', '3')").run();
+  first.prepare("insert into setting (key, value) values ('grade-override', 'off')").run();
   first.close();
 
   const second = openDb(path);
-  expect(second.prepare("select value from setting where key = 'daily-cap'").pluck().get()).toBe("3");
+  expect(second.prepare("select value from setting where key = 'grade-override'").pluck().get()).toBe("off");
   second.close();
 });
 

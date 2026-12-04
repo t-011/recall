@@ -21,7 +21,6 @@ export interface PastAttempt {
   startedAt: Date;
   outcome: AttemptOutcome | null;
   grade: AttemptGrade | null;
-  costMicrousd: number;
 }
 
 export interface StoredGraderGrade {
@@ -81,8 +80,7 @@ export function readPastAttempts(db: Db, onConcept?: NodeId): PastAttempt[] {
          select lineage.ancestor_id from lineage join inherited on lineage.descendant_id = inherited.node_id
        )
        select attempt.id, attempt.node_id as conceptId, node.title as conceptTitle, attempt.started_at as startedAt, attempt.outcome,
-         ${latestRating("grader")} as graders, ${latestRating("you")} as yours,
-         (select coalesce(sum(cost_microusd), 0) from api_call where api_call.attempt_id = attempt.id) as costMicrousd
+         ${latestRating("grader")} as graders, ${latestRating("you")} as yours
        from attempt join node on node.id = attempt.node_id
        where @concept is null or attempt.node_id in (select node_id from inherited)
        order by attempt.started_at desc, attempt.id desc`,
@@ -168,7 +166,6 @@ const pastAttemptRow = z
     outcome: attemptOutcome.nullable(),
     graders: rating.nullable(),
     yours: rating.nullable(),
-    costMicrousd: z.number().int(),
   })
   .transform(
     (row): PastAttempt => ({
@@ -177,7 +174,6 @@ const pastAttemptRow = z
       startedAt: new Date(row.startedAt),
       outcome: row.outcome,
       grade: attemptGrade(row.yours, row.graders),
-      costMicrousd: row.costMicrousd,
     }),
   );
 

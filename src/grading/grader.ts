@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { Claude } from "../claude/claude.js";
-import type { AttemptId } from "../reviews/attempt.js";
 import { ideaId } from "../reviews/ideas.js";
 import type { Json, Material } from "../reviews/kind.js";
 import type { Rating } from "./rating.js";
@@ -23,5 +22,5 @@ export interface Evidence extends Material {
 
 export interface Grader {
   name: string;
-  grade(evidence: Evidence, claude: Claude, attemptId: AttemptId): Promise<ProposedGrade>;
+  grade(evidence: Evidence, claude: Claude): Promise<ProposedGrade>;
 }

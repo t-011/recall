@@ -7,10 +7,10 @@ import { ratingFor, scoringRubric } from "./rubric.js";
 
 export const socraticRubric1: Grader = {
   name: "socratic-rubric-1",
-  async grade({ concept, ideas, record }, claude, attemptId) {
+  async grade({ concept, ideas, record }, claude) {
     const { transcript } = socraticRecord.parse(record);
     const prompt = [conceptText(concept), "Key ideas:", numberedIdeas(ideas), "Transcript:", transcriptText(transcript)].join("\n\n");
-    const verdict = await claude.answer({ system: scoringRubric, prompt, schema: verdictFor(ideas) }, { purpose: "grader", attemptId });
+    const verdict = await claude.answer({ system: scoringRubric, prompt, schema: verdictFor(ideas) });
     const scored = ideas.map((idea, index) => ({ ...idea, score: ideaScore.parse(verdict.ideas[ideaKey(index)]) }));
     return { rating: ratingFor(scored.map((each) => each.score)), feedback: verdict.feedback, ideas: scored };
   },

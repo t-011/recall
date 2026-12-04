@@ -7,7 +7,6 @@ test("lists every setting with its default", async () => {
   const app = testApp();
   expect(await runCli(["config"], app, commands)).toBe(0);
   expect(app.printed).toEqual([
-    "daily-cap       2      US dollars recall may spend on Claude each day",
     "grade-override  on     after a review, let you replace the grader's grade with your own",
   ]);
 });
@@ -15,22 +14,21 @@ test("lists every setting with its default", async () => {
 test("a changed setting is shown from then on", async () => {
   const app = testApp();
   expect(await runCli(["config", "grade-override", "off"], app, commands)).toBe(0);
-  expect(await runCli(["config", "daily-cap", "3.5"], app, commands)).toBe(0);
+  expect(app.printed).toEqual(["grade-override is now off"]);
   app.printed.length = 0;
 
   await runCli(["config", "grade-override"], app, commands);
-  await runCli(["config", "daily-cap"], app, commands);
-  expect(app.printed).toEqual(["off", "3.5"]);
+  expect(app.printed).toEqual(["off"]);
 });
 
 test("an invalid value is refused and leaves the setting alone", async () => {
   const app = testApp();
-  expect(await runCli(["config", "daily-cap", "lots"], app, commands)).toBe(2);
-  expect(app.warned[0]).toContain('"lots" is not a valid daily-cap');
+  expect(await runCli(["config", "grade-override", "sometimes"], app, commands)).toBe(2);
+  expect(app.warned[0]).toContain('"sometimes" is not a valid grade-override');
 
   app.printed.length = 0;
-  await runCli(["config", "daily-cap"], app, commands);
-  expect(app.printed).toEqual(["2"]);
+  await runCli(["config", "grade-override"], app, commands);
+  expect(app.printed).toEqual(["on"]);
 });
 
 test("an unknown command prints help and fails", async () => {

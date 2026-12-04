@@ -8,8 +8,6 @@ export interface ScriptedClaude {
   replies: unknown[];
 }
 
-export const dollarsPerReply = 0.01;
-
 export function scriptedClaude(): ScriptedClaude {
   const sent: MessageRequest[] = [];
   const replies: unknown[] = [];
@@ -28,10 +26,8 @@ function message(content: unknown[], stopReason: "end_turn" | "tool_use" | "refu
     id: "msg_scripted",
     type: "message",
     role: "assistant",
-    model: "claude-opus-5-5",
     stop_reason: stopReason,
     content,
-    usage: { input_tokens: 2500, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
   };
 }
 

@@ -9,9 +9,8 @@ export const studentTurnLimit = 15;
 export const socraticTutor: ReviewKind = {
   name: "socratic",
   grader: socraticRubric1,
-  async start(material, claude, attemptId) {
-    const callFor = { purpose: "tutor", attemptId } as const;
-    const opening = await claude.converse(startConversation({ system: tutorPrompt(material), endTool: endSession }), readyToStart, callFor);
+  async start(material, claude) {
+    const opening = await claude.converse(startConversation({ system: tutorPrompt(material), endTool: endSession }), readyToStart);
     let conversation = opening.conversation;
     const transcript: TranscriptLine[] = [{ speaker: "tutor", text: opening.text }];
     return {
@@ -22,7 +21,7 @@ export const socraticTutor: ReviewKind = {
         if (studentTurns === studentTurnLimit) {
           return { text: `That was answer ${studentTurnLimit}, the most one review takes, so your grade comes next.`, finished: true };
         }
-        const reply = await claude.converse(conversation, text, callFor);
+        const reply = await claude.converse(conversation, text);
         conversation = reply.conversation;
         if (reply.text !== "") transcript.push({ speaker: "tutor", text: reply.text });
         return { text: reply.text, finished: reply.endedSession };

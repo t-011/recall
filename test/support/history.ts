@@ -54,10 +54,3 @@ export function insertReview(db: Db, review: { node: NodeId; endedAt: Date; rati
   insertGrade(db, { attempt, at: review.endedAt, rating: review.rating, givenBy: "grader", ...(review.ideas === undefined ? {} : { ideas: review.ideas }) });
   return attempt;
 }
-
-export function insertApiCall(db: Db, call: { at: Date; costMicrousd: number; attempt?: AttemptId }): void {
-  db.prepare(
-    `insert into api_call (at, attempt_id, purpose, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_microusd)
-     values (?, ?, 'tutor', 'claude-opus-5-5', 0, 0, 0, 0, ?)`,
-  ).run(call.at.getTime(), call.attempt ?? null, call.costMicrousd);
-}

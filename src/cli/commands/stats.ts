@@ -2,7 +2,6 @@ import { type PastAttempt, readGradePairs, readPastAttempts } from "../../db/att
 import { readTreeEdits } from "../../db/edits.js";
 import { countReviews, readConceptHistories, readWeights } from "../../db/history.js";
 import { readBookTrees } from "../../db/library.js";
-import { spentSince, todaysSpend } from "../../db/spend.js";
 import { type Rating, ratingNames } from "../../grading/rating.js";
 import { graderAgreement } from "../../insight/grader-agreement.js";
 import { changeKinds, ingestChanges } from "../../insight/ingest-changes.js";
@@ -11,14 +10,14 @@ import { addDays, type CalendarDate, calendarDateOf } from "../../schedule/calen
 import { scheduleConcepts } from "../../schedule/queue.js";
 import { reviewsForNextTuning } from "../../schedule/tuning.js";
 import { type App, type Command, UsageError } from "../command.js";
-import { columns, dollars, noBooksYet, plural } from "../format.js";
+import { columns, noBooksYet, plural } from "../format.js";
 
 const ratings = [1, 2, 3, 4] as const satisfies readonly Rating[];
 
 export const statsCommand: Command = {
   name: "stats",
   usage: "stats",
-  summary: "show spend, reviews and retention, how the grader and ingest compare with you, and the schedule's tuning",
+  summary: "show reviews and retention, how the grader and ingest compare with you, and the schedule's tuning",
   async run(app, args) {
     if (args.length > 0) throw new UsageError();
     const books = readBookTrees(app.db);
@@ -27,7 +26,7 @@ export const statsCommand: Command = {
       return 0;
     }
     const attempts = readPastAttempts(app.db);
-    const sections = [spend(app, attempts), reviews(app, attempts), graderAgainstYou(app), ingestAgainstYou(app, books), schedule(app)];
+    const sections = [reviews(app, attempts), graderAgainstYou(app), ingestAgainstYou(app, books), schedule(app)];
     sections.forEach((lines, index) => {
       if (index > 0) app.terminal.print("");
       for (const line of lines) app.terminal.print(line);
@@ -36,22 +35,10 @@ export const statsCommand: Command = {
   },
 };
 
-function spend(app: App, attempts: readonly PastAttempt[]): string[] {
-  const { spentMicrousd, capMicrousd } = todaysSpend(app.db, app.now());
-  const graded = attempts.filter((attempt) => attempt.outcome === "finished");
-  const gradedCost = graded.reduce((total, attempt) => total + attempt.costMicrousd, 0);
-  return section("Spend", [
-    ["today", `${dollars(spentMicrousd)} of the ${dollars(capMicrousd)} daily cap`],
-    ["last 7 days", dollars(spentSince(app.db, startOfDaysAgo(app.now(), 6)))],
-    ["all time", dollars(spentSince(app.db, new Date(0)))],
-    ["per graded review", graded.length === 0 ? "no graded reviews yet" : `${dollars(gradedCost / graded.length)} on average over ${plural(graded.length, "review")}`],
-  ]);
-}
-
 function reviews(app: App, attempts: readonly PastAttempt[]): string[] {
   const count = (outcome: PastAttempt["outcome"]) => attempts.filter((attempt) => attempt.outcome === outcome).length;
   const failed = count("failed");
-  const outcomes = `${count("finished")} graded, ${count("capped")} capped, ${count("quit")} quit, ${failed} failed`;
+  const outcomes = `${count("finished")} graded, ${count("quit")} quit, ${failed} failed`;
   const graded = attempts.flatMap(({ outcome, grade, startedAt }) => (outcome === "finished" && grade !== null ? [{ startedAt, rating: grade.rating }] : []));
   const lastThirtyDays = graded.filter((review) => review.startedAt >= startOfDaysAgo(app.now(), 29));
   const retention =

@@ -1,4 +1,4 @@
-import { CapReached, type Claude } from "../claude/claude.js";
+import type { Claude } from "../claude/claude.js";
 import { ClaudeFailure } from "../claude/failure.js";
 import { endAttempt, finishAttempt, openAttempt, saveYourGrade } from "../db/attempts.js";
 import { countReviews, readConceptHistories, readWeights, saveWeights } from "../db/history.js";
@@ -31,13 +31,11 @@ export interface Attempt {
 
 export type AttemptResult =
   | { outcome: "graded"; attemptId: AttemptId; rating: Rating; dueOn: CalendarDate; tunedOnReviews: number | null }
-  | { outcome: "capped"; attemptId: AttemptId; cap: CapReached }
   | { outcome: "quit"; attemptId: AttemptId }
   | { outcome: "failed"; attemptId: AttemptId; failure: ClaudeFailure };
 
 type Reviewed =
   | { outcome: "graded"; grade: ProposedGrade }
-  | { outcome: "capped"; cap: CapReached }
   | { outcome: "quit" }
   | { outcome: "failed"; failure: ClaudeFailure };
 
@@ -58,33 +56,28 @@ export async function runAttempt(attempt: Attempt): Promise<AttemptResult> {
 async function tutorAndGrade({ db, claude, terminal, now, kind, concept }: Attempt, attemptId: AttemptId): Promise<Reviewed> {
   let session: Session | undefined;
   try {
-    const ideas = await keyIdeas(db, claude, concept, attemptId);
-    session = await kind.start({ concept, ideas }, claude, attemptId);
+    const ideas = await keyIdeas(db, claude, concept);
+    session = await kind.start({ concept, ideas }, claude);
     if ((await converse(session, terminal)) === "quit") {
       endAttempt(db, attemptId, { outcome: "quit", record: session.record(), at: now() });
       return { outcome: "quit" };
     }
     const endedAt = now();
     terminal.print("\nGrading...");
-    const grade = await kind.grader.grade({ concept, ideas, record: session.record() }, claude, attemptId);
+    const grade = await kind.grader.grade({ concept, ideas, record: session.record() }, claude);
     finishAttempt(db, attemptId, { record: session.record(), at: endedAt, grade: { ...grade, grader: kind.grader.name, at: now() } });
     return { outcome: "graded", grade };
   } catch (error) {
-    const record = session?.record() ?? null;
-    if (error instanceof CapReached) {
-      endAttempt(db, attemptId, { outcome: "capped", record, at: now() });
-      return { outcome: "capped", cap: error };
-    }
     if (!(error instanceof ClaudeFailure)) throw error;
-    endAttempt(db, attemptId, { outcome: "failed", record, at: now() });
+    endAttempt(db, attemptId, { outcome: "failed", record: session?.record() ?? null, at: now() });
     return { outcome: "failed", failure: error };
   }
 }
 
-async function keyIdeas(db: Db, claude: Claude, concept: Concept, attemptId: AttemptId): Promise<Idea[]> {
+async function keyIdeas(db: Db, claude: Claude, concept: Concept): Promise<Idea[]> {
   const stored = readIdeas(db, concept.id);
   if (stored.length > 0) return stored;
-  return saveIdeas(db, concept.id, await findIdeas(claude, concept, attemptId));
+  return saveIdeas(db, concept.id, await findIdeas(claude, concept));
 }
 
 async function converse(session: Session, terminal: ReviewTerminal): Promise<"finished" | "quit"> {

@@ -21,7 +21,6 @@ interface MovedDueDate {
 }
 
 const whyUngraded = {
-  capped: "was stopped by the daily cap before it was graded",
   quit: "was quit before it was graded",
   failed: "failed before it was graded",
 } as const satisfies Record<Exclude<AttemptOutcome, "finished">, string>;

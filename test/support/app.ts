@@ -35,7 +35,7 @@ export function testApp({ answers = [], now = new Date("2026-12-04T09:00:00") }:
     db,
     terminal,
     now: () => clock,
-    claude: () => openClaude(db, scripted.transport, () => clock),
+    claude: () => openClaude(scripted.transport),
     printed,
     warned,
     questions,

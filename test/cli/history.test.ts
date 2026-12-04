@@ -3,7 +3,7 @@ import type { Rating } from "../../src/grading/rating.js";
 import type { Concept } from "../../src/library/concept.js";
 import type { AttemptOutcome } from "../../src/reviews/attempt.js";
 import { testApp, type TestApp } from "../support/app.js";
-import { insertApiCall, insertAttempt, insertGrade } from "../support/history.js";
+import { insertAttempt, insertGrade } from "../support/history.js";
 import { idOf, recall, saveDataStructures } from "../support/library.js";
 
 let app: TestApp;
@@ -15,39 +15,38 @@ beforeEach(() => {
   ({ queues, stacks } = saveDataStructures(app.db, new Date("2026-11-30T09:00:00")));
 });
 
-function attempt(concept: Concept, startedAt: string, outcome: AttemptOutcome, grades: { grader?: Rating; you?: Rating } = {}, costs: number[] = []) {
+function attempt(concept: Concept, startedAt: string, outcome: AttemptOutcome, grades: { grader?: Rating; you?: Rating } = {}) {
   const started = new Date(startedAt);
   const ended = new Date(started.getTime() + 10 * 60_000);
   const id = insertAttempt(app.db, { node: concept.id, startedAt: started, ended: { at: ended, outcome } });
   if (grades.grader !== undefined) insertGrade(app.db, { attempt: id, at: ended, rating: grades.grader, givenBy: "grader" });
   if (grades.you !== undefined) insertGrade(app.db, { attempt: id, at: ended, rating: grades.you, givenBy: "you" });
-  for (const costMicrousd of costs) insertApiCall(app.db, { at: started, costMicrousd, attempt: id });
   return id;
 }
 
 function aWeekOfAttempts() {
-  attempt(queues, "2026-12-01T09:00:00", "finished", { grader: 3, you: 3 }, [20_000, 30_000]);
-  attempt(stacks, "2026-12-02T09:00:00", "quit", {}, [10_000]);
-  attempt(queues, "2026-12-03T09:00:00", "finished", { grader: 3, you: 1 }, [40_000]);
+  attempt(queues, "2026-12-01T09:00:00", "finished", { grader: 3, you: 3 });
+  attempt(stacks, "2026-12-02T09:00:00", "quit");
+  attempt(queues, "2026-12-03T09:00:00", "finished", { grader: 3, you: 1 });
   attempt(stacks, "2026-12-03T10:00:00", "failed");
-  attempt(stacks, "2026-12-04T08:00:00", "finished", { grader: 2 }, [5_000]);
-  attempt(queues, "2026-12-04T08:30:00", "capped", {}, [70_000]);
+  attempt(stacks, "2026-12-04T08:00:00", "finished", { grader: 2 });
+  attempt(queues, "2026-12-04T08:30:00", "failed");
 }
 
 describe("recall history", () => {
-  test("lists every attempt newest first, with its date, concept, outcome, deciding grade, who gave it, its cost and its id", async () => {
+  test("lists every attempt newest first, with its date, concept, outcome, deciding grade, who gave it and its id", async () => {
     aWeekOfAttempts();
 
     expect(await recall(app, "history")).toBe(0);
 
     expect(app.printed).toEqual([
-      "attempt  date        outcome  grade  given by                      cost  concept",
-      "      6  2026-12-04  capped                                       $0.07  Queues",
-      "      5  2026-12-04  graded   Hard   the grader                   $0.01  Stacks",
-      "      4  2026-12-03  failed                                       $0.00  Stacks",
-      "      3  2026-12-03  graded   Again  you, over the grader's Good  $0.04  Queues",
-      "      2  2026-12-02  quit                                         $0.01  Stacks",
-      "      1  2026-12-01  graded   Good   you and the grader           $0.05  Queues",
+      "attempt  date        outcome  grade  given by                     concept",
+      "      6  2026-12-04  failed                                       Queues",
+      "      5  2026-12-04  graded   Hard   the grader                   Stacks",
+      "      4  2026-12-03  failed                                       Stacks",
+      "      3  2026-12-03  graded   Again  you, over the grader's Good  Queues",
+      "      2  2026-12-02  quit                                         Stacks",
+      "      1  2026-12-01  graded   Good   you and the grader           Queues",
     ]);
   });
 

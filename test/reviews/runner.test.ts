@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { CapReached } from "../../src/claude/claude.js";
 import type { MessageRequest } from "../../src/claude/request.js";
 import { readConceptHistories } from "../../src/db/history.js";
-import { writeSetting } from "../../src/db/settings.js";
 import type { Concept } from "../../src/library/concept.js";
 import { runAttempt } from "../../src/reviews/runner.js";
 import { socraticTutor, studentTurnLimit } from "../../src/reviews/socratic/kind.js";
@@ -43,10 +41,6 @@ function attempts() {
 
 function grades() {
   return app.db.prepare("select attempt_id, rating, given_by, grader, feedback, idea_scores from grade order by id").all();
-}
-
-function spendPurposes() {
-  return app.db.prepare("select purpose from api_call order by id").pluck().all();
 }
 
 function tutorRequests(): MessageRequest[] {
@@ -103,8 +97,6 @@ describe("a graded session", () => {
       },
       { attempt_id: result.attemptId, rating: 3, given_by: "you", grader: null, feedback: null, idea_scores: null },
     ]);
-    expect(spendPurposes()).toEqual(["ideas", "tutor", "tutor", "tutor", "grader"]);
-    expect(app.db.prepare("select distinct attempt_id from api_call").pluck().all()).toEqual([result.attemptId]);
   });
 
   test("ends when the tutor calls its end tool, without asking for another answer", async () => {
@@ -192,7 +184,7 @@ describe("key ideas", () => {
     const second = await review();
 
     expect(second).toMatchObject({ outcome: "graded" });
-    expect(spendPurposes()).toEqual(["ideas", "tutor", "tutor", "grader", "tutor", "tutor", "grader"]);
+    expect(app.sentToClaude).toHaveLength(7);
     expect(app.db.prepare("select text from idea order by position").pluck().all()).toEqual(queueIdeas);
     const secondTutorPrompt = systemText(tutorRequests().at(-1));
     for (const idea of queueIdeas) expect(secondTutorPrompt).toContain(idea);
@@ -221,7 +213,6 @@ describe("a session that ends without a grade", () => {
       record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"]),
     });
     expect(grades()).toEqual([]);
-    expect(spendPurposes()).toEqual(["ideas", "tutor", "tutor"]);
     expect(readConceptHistories(app.db).find((concept) => concept.id === queues.id)?.reviews).toEqual([]);
   });
 
@@ -232,39 +223,6 @@ describe("a session that ends without a grade", () => {
 
     expect(result.outcome).toBe("quit");
     expect(attempts()[0]).toMatchObject({ outcome: "quit", record: transcript(["tutor", opening]) });
-  });
-
-  test("the daily cap reached mid-session stores the attempt as capped with the answer it could not send", async () => {
-    writeSetting(app.db, "daily-cap", "0.03");
-    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), tutorSays("Why that order?"), tutorSays("Never sent."));
-    app.answers.push(firstAnswer, "Fairness.", "/done");
-
-    const result = await review();
-
-    expect(result).toMatchObject({ outcome: "capped", cap: expect.any(CapReached) });
-    expect(result.outcome === "capped" && result.cap).toMatchObject({ spentMicrousd: 30_000, capMicrousd: 30_000 });
-    expect(attempts()[0]).toMatchObject({
-      outcome: "capped",
-      record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"], ["student", "Fairness."]),
-    });
-    expect(grades()).toEqual([]);
-    expect(readConceptHistories(app.db).find((concept) => concept.id === queues.id)?.reviews).toEqual([]);
-  });
-
-  test("the daily cap reached when grading stores the finished conversation as capped, with no grade", async () => {
-    writeSetting(app.db, "daily-cap", "0.03");
-    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), tutorSays("Why that order?"), graderFinds(["recalled", "recalled", "recalled"], "Never sent."));
-    app.answers.push(firstAnswer, "/done");
-
-    const result = await review();
-
-    expect(result.outcome).toBe("capped");
-    expect(attempts()[0]).toMatchObject({
-      outcome: "capped",
-      record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"]),
-    });
-    expect(grades()).toEqual([]);
-    expect(spendPurposes()).toEqual(["ideas", "tutor", "tutor"]);
   });
 
   test("Claude declining mid-session stores the attempt as failed with what was said, and the concept stays due", async () => {
@@ -292,15 +250,5 @@ describe("a session that ends without a grade", () => {
       record: transcript(["tutor", opening], ["student", firstAnswer], ["tutor", "Why that order?"]),
     });
     expect(grades()).toEqual([]);
-  });
-
-  test("the daily cap reached before the tutor's first question stores a capped attempt with no record", async () => {
-    writeSetting(app.db, "daily-cap", "0.01");
-    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays("Never sent."));
-
-    const result = await review();
-
-    expect(result.outcome).toBe("capped");
-    expect(attempts()[0]).toMatchObject({ outcome: "capped", record: null });
   });
 });

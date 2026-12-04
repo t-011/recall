@@ -73,7 +73,7 @@ export const migrations = [
     kind text not null,
     started_at integer not null,
     ended_at integer,
-    outcome text check (outcome in ('finished', 'capped', 'quit', 'failed')),
+    outcome text check (outcome in ('finished', 'quit', 'failed')),
     record text,
     check ((ended_at is null) = (outcome is null))
   );
@@ -91,20 +91,6 @@ export const migrations = [
     check ((given_by = 'grader') = (grader is not null))
   );
   create index grade_by_attempt on grade (attempt_id, at);
-
-  create table api_call (
-    id integer primary key,
-    at integer not null,
-    attempt_id integer references attempt(id),
-    purpose text not null,
-    model text not null,
-    input_tokens integer not null,
-    output_tokens integer not null,
-    cache_read_tokens integer not null,
-    cache_write_tokens integer not null,
-    cost_microusd integer not null
-  );
-  create index api_call_by_time on api_call (at);
 
   create table fsrs_weights (
     id integer primary key,

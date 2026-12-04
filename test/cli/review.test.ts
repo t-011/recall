@@ -8,14 +8,13 @@ import { writeSetting } from "../../src/db/settings.js";
 import type { IdeaScore } from "../../src/grading/grader.js";
 import { testApp, type TestApp } from "../support/app.js";
 import { claudeDeclines, graderFinds, ideasFound, tutorSays } from "../support/claude.js";
-import { insertApiCall, insertNode, insertReview, insertSource } from "../support/history.js";
+import { insertNode, insertReview, insertSource } from "../support/history.js";
 import { idOf, queueIdeas, saveDataStructures } from "../support/library.js";
 
 const opening = "What do you remember about queues?";
 const firstAnswer = "The first item in is the first one out, and both ends are cheap to use.";
 const header = [
   "Queues (Data Structures, pp. 12–13)",
-  "Spent today: $0.00 of the $2.00 daily cap.",
   "Answer in your own words. Type /done for your grade, or /quit to stop without one.",
 ];
 const acceptGood = "Press Enter to accept Good, or type 1-4 for your own grade: ";
@@ -45,7 +44,7 @@ function grades() {
 }
 
 describe("recall review", () => {
-  test("shows the concept, its book and pages and today's spend, then the session, the grade and the next due date", async () => {
+  test("shows the concept, its book and pages, then the session, the grade and the next due date", async () => {
     scriptOneExchange();
     app.answers.push(firstAnswer, "/done", "");
 
@@ -109,39 +108,6 @@ describe("recall review", () => {
     expect(grades()).toEqual([]);
   });
 
-  test("the daily cap reached mid-session says so with what was spent and the cap, and the concept stays due", async () => {
-    writeSetting(app.db, "daily-cap", "0.03");
-    app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), tutorSays("Why would a printer want that order?"));
-    app.answers.push(firstAnswer, "Fairness.");
-
-    expect(await review()).toBe(1);
-
-    expect(app.warned).toEqual([
-      "recall: the daily cap stopped this review before it was graded, so Queues stays due.",
-      "recall has spent $0.03 on Claude today, which reaches the daily cap of $0.03. Try again tomorrow, or raise the cap with: recall config daily-cap <dollars>",
-    ]);
-    expect(grades()).toEqual([]);
-
-    writeSetting(app.db, "daily-cap", "2");
-    app.claudeReplies.push(tutorSays(opening));
-    app.answers.push("/quit");
-    app.printed.length = 0;
-    await review();
-    expect(app.printed[0]).toBe("Queues (Data Structures, pp. 12–13)");
-  });
-
-  test("the daily cap reached when grading gives the same message and no grade", async () => {
-    writeSetting(app.db, "daily-cap", "0.03");
-    scriptOneExchange();
-    app.answers.push(firstAnswer, "/done");
-
-    expect(await review()).toBe(1);
-
-    expect(app.printed.at(-1)).toBe("\nGrading...");
-    expect(app.warned[0]).toBe("recall: the daily cap stopped this review before it was graded, so Queues stays due.");
-    expect(grades()).toEqual([]);
-  });
-
   test("Claude failing mid-session says why, that the concept stays due, and where the answers are saved", async () => {
     app.claudeReplies.push(ideasFound(queueIdeas), tutorSays(opening), claudeDeclines());
     app.answers.push(firstAnswer);
@@ -153,19 +119,6 @@ describe("recall review", () => {
       "The review stopped before it was graded, so Queues stays due. What you said is saved with attempt 1.",
     ]);
     expect(grades()).toEqual([]);
-  });
-
-  test("refuses to start when today's spend has reached the cap, says when it resets, and asks Claude nothing", async () => {
-    insertApiCall(app.db, { at: new Date("2026-12-04T08:00:00"), costMicrousd: 2_000_000 });
-
-    expect(await review()).toBe(1);
-
-    expect(app.warned).toEqual([
-      "recall: today's spend of $2.00 has reached the $2.00 daily cap, so a review cannot start. The cap resets at midnight, in 15 hours. To review now, raise it with: recall config daily-cap <dollars>",
-    ]);
-    expect(app.printed).toEqual([]);
-    expect(app.sentToClaude).toEqual([]);
-    expect(app.db.prepare("select count(*) from attempt").pluck().get()).toBe(0);
   });
 
   test("a concept graded today is not offered again: the next review takes the next concept, then nothing is due", async () => {
