@@ -65,12 +65,13 @@ describe("saveBook", () => {
         kind: "group",
         id: expect.any(Number),
         title: "Arrays",
+        archived: false,
         children: [
-          { kind: "concept", id: expect.any(Number), title: "Arrays", spans: [{ first: 0, last: 2 }] },
-          { kind: "concept", id: expect.any(Number), title: "Growth", spans: [{ first: 3, last: 4 }] },
+          { kind: "concept", id: expect.any(Number), title: "Arrays", archived: false, spans: [{ first: 0, last: 2 }] },
+          { kind: "concept", id: expect.any(Number), title: "Growth", archived: false, spans: [{ first: 3, last: 4 }] },
         ],
       },
-      { kind: "concept", id: expect.any(Number), title: "Lists", spans: [{ first: 5, last: 7 }] },
+      { kind: "concept", id: expect.any(Number), title: "Lists", archived: false, spans: [{ first: 5, last: 7 }] },
     ]);
   });
 

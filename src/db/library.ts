@@ -3,10 +3,15 @@ import type { Concept } from "../library/concept.js";
 import type { TreeEdit } from "../library/edits.js";
 import { nodeId, sourceId, type NodeId, type SourceId } from "../library/ids.js";
 import type { Source } from "../library/source.js";
-import type { TreeNode } from "../library/tree.js";
+import { studiedTree, type BookTree, type TreeNode } from "../library/tree.js";
 import type { ProposedNode } from "../planning/proposal.js";
 import { printedPages, textOf, type Book, type BookLine, type LineRange } from "../sources/book.js";
 import type { Db } from "./open.js";
+
+export interface NumberedLine {
+  number: number;
+  text: string;
+}
 
 export interface NewBook {
   reader: string;
@@ -28,9 +33,16 @@ const sourceRow = z.object({
   ingestedAt: z.number().int().transform((ms) => new Date(ms)),
 });
 
-const nodeRow = z.object({ id: nodeId, parentId: nodeId.nullable(), kind: z.enum(["group", "concept"]), title: z.string() });
+const nodeRow = z.object({
+  id: nodeId,
+  parentId: nodeId.nullable(),
+  kind: z.enum(["group", "concept"]),
+  title: z.string(),
+  archived: z.number().int().nullable().transform((archivedAt) => archivedAt !== null),
+});
 const spanRow = z.object({ nodeId, first: z.number().int(), last: z.number().int() });
 const conceptRow = z.object({ id: nodeId, sourceId, title: z.string() });
+const numberedLineRow = z.object({ number: z.number().int(), text: z.string() });
 const lineRow = z
   .object({ text: z.string(), firstPage: z.number().int().nullable(), lastPage: z.number().int().nullable() })
   .transform(({ text, firstPage, lastPage }): BookLine => ({
@@ -57,9 +69,9 @@ export function saveBook(db: Db, { reader, sha256, fileName, title, book, tree, 
     const insertNodes = (nodes: readonly ProposedNode[], parent: NodeId | null): TreeNode[] =>
       nodes.map((node, position) => {
         const id = nodeId.parse(insertNode.get(source, parent, position, node.kind, node.title));
-        if (node.kind === "group") return { kind: "group", id, title: node.title, children: insertNodes(node.children, id) };
+        if (node.kind === "group") return { kind: "group", id, title: node.title, archived: false, children: insertNodes(node.children, id) };
         insertSpan.run(id, 0, node.lines.first, node.lines.last);
-        return { kind: "concept", id, title: node.title, spans: [node.lines] };
+        return { kind: "concept", id, title: node.title, archived: false, spans: [node.lines] };
       });
     const edit: TreeEdit = { kind: "ingest", tree: insertNodes(tree, null) };
     insertEdit.run(at.getTime(), source, JSON.stringify(edit));
@@ -76,9 +88,26 @@ export function listSources(db: Db): Source[] {
 }
 
 export function readTree(db: Db, source: SourceId): TreeNode[] {
+  return studiedTree(readStoredTree(db, source));
+}
+
+export function readBookTrees(db: Db): BookTree[] {
+  const countLines = db.prepare("select count(*) from line where source_id = ?").pluck();
+  return listSources(db).map((source) => ({
+    source,
+    lineCount: z.number().int().parse(countLines.get(source.id)),
+    tree: readStoredTree(db, source.id),
+  }));
+}
+
+function readStoredTree(db: Db, source: SourceId): TreeNode[] {
   const nodes = z
     .array(nodeRow)
-    .parse(db.prepare("select id, parent_id as parentId, kind, title from node where source_id = ? order by position").all(source));
+    .parse(
+      db
+        .prepare("select id, parent_id as parentId, kind, title, archived_at as archived from node where source_id = ? order by position")
+        .all(source),
+    );
   const spans = z
     .array(spanRow)
     .parse(
@@ -93,10 +122,10 @@ export function readTree(db: Db, source: SourceId): TreeNode[] {
   const childrenOf = groupBy(nodes, (node) => node.parentId);
   const spansOf = groupBy(spans, (span) => span.nodeId);
   const build = (parent: NodeId | null): TreeNode[] =>
-    (childrenOf.get(parent) ?? []).map(({ id, kind, title }) =>
+    (childrenOf.get(parent) ?? []).map(({ id, kind, title, archived }) =>
       kind === "group"
-        ? { kind, id, title, children: build(id) }
-        : { kind, id, title, spans: (spansOf.get(id) ?? []).map(({ first, last }): LineRange => ({ first, last })) },
+        ? { kind, id, title, archived, children: build(id) }
+        : { kind, id, title, archived, spans: (spansOf.get(id) ?? []).map(({ first, last }): LineRange => ({ first, last })) },
     );
   return build(null);
 }
@@ -131,6 +160,19 @@ export function readConcept(db: Db, id: NodeId): Concept | undefined {
   const label = db.prepare("select label from page where source_id = ? and number = ?").pluck();
   const labelOf = (page: number) => z.string().optional().parse(label.get(concept.sourceId, page));
   return { ...concept, path, pages: printedPages(lines, labelOf), text: textOf(lines) };
+}
+
+export function readConceptLines(db: Db, id: NodeId): NumberedLine[] {
+  return z.array(numberedLineRow).parse(
+    db
+      .prepare(
+        `select line.number, line.text
+         from span join node on node.id = span.node_id
+         join line on line.source_id = node.source_id and line.number between span.first_line and span.last_line
+         where span.node_id = ? order by span.position, line.number`,
+      )
+      .all(id),
+  );
 }
 
 function groupBy<Item, Key>(items: readonly Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
