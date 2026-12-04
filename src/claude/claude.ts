@@ -1,7 +1,6 @@
 import type { z } from "zod";
 import type { Db } from "../db/open.js";
-import { readSettings } from "../db/settings.js";
-import { recordApiCalls, spentTodayMicrousd } from "../db/spend.js";
+import { recordApiCalls, todaysSpend } from "../db/spend.js";
 import type { AttemptId } from "../reviews/attempt.js";
 import { type Conversation, withTurn } from "./conversation.js";
 import { costMicrousd } from "./prices.js";
@@ -40,9 +39,8 @@ export class CapReached extends Error {
 
 export function openClaude(db: Db, transport: Transport, now: () => Date): Claude {
   async function send(request: MessageRequest, callFor: CallFor): Promise<ParsedReply> {
-    const spent = spentTodayMicrousd(db, now());
-    const cap = Math.round(readSettings(db).dailyCap * 1_000_000);
-    if (spent >= cap) throw new CapReached(spent, cap);
+    const { spentMicrousd, capMicrousd } = todaysSpend(db, now());
+    if (spentMicrousd >= capMicrousd) throw new CapReached(spentMicrousd, capMicrousd);
     const reply = parseReply(await transport.send(request), request.model);
     recordApiCalls(
       db,

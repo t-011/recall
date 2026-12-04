@@ -3,6 +3,7 @@ import type { Purpose } from "../claude/claude.js";
 import type { TokenCounts } from "../claude/prices.js";
 import type { AttemptId } from "../reviews/attempt.js";
 import type { Db } from "./open.js";
+import { readSettings } from "./settings.js";
 
 export interface ApiCall {
   at: Date;
@@ -13,7 +14,16 @@ export interface ApiCall {
   costMicrousd: number;
 }
 
-export function spentTodayMicrousd(db: Db, now: Date): number {
+export interface TodaysSpend {
+  spentMicrousd: number;
+  capMicrousd: number;
+}
+
+export function todaysSpend(db: Db, now: Date): TodaysSpend {
+  return { spentMicrousd: spentTodayMicrousd(db, now), capMicrousd: Math.round(readSettings(db).dailyCap * 1_000_000) };
+}
+
+function spentTodayMicrousd(db: Db, now: Date): number {
   const localMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const total = db.prepare("select coalesce(sum(cost_microusd), 0) from api_call where at >= ?").pluck().get(localMidnight.getTime());
   return z.number().int().parse(total);
