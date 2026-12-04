@@ -23,10 +23,13 @@ export async function tuneWeights(concepts: readonly ConceptHistory[]): Promise<
     const inOrder = inTimeOrder(reviews);
     const steps = inOrder.map((review, index) => {
       const previous = inOrder[index - 1];
-      const daysSincePrevious = previous === undefined ? 0 : daysBetween(calendarDateOf(previous.endedAt), calendarDateOf(review.endedAt));
-      return new FSRSBindingReview(review.rating, daysSincePrevious);
+      return { rating: review.rating, daysSincePrevious: previous === undefined ? 0 : daysBetween(calendarDateOf(previous.endedAt), calendarDateOf(review.endedAt)) };
     });
-    return steps.slice(1).map((_, index) => new FSRSBindingItem(steps.slice(0, index + 2)));
+    return steps
+      .slice(1)
+      .map((_, index) => steps.slice(0, index + 2))
+      .filter((history) => history.some((step) => step.daysSincePrevious > 0));
   });
-  return fsrsWeights.parse(await computeParameters(items, { enableShortTerm: false }));
+  const bindingItems = items.map((history) => new FSRSBindingItem(history.map((step) => new FSRSBindingReview(step.rating, step.daysSincePrevious))));
+  return fsrsWeights.parse(await computeParameters(bindingItems, { enableShortTerm: false }));
 }
