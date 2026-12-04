@@ -41,6 +41,12 @@ describe("recall tree rename", () => {
     await expectRefused(app, ["tree", "rename", recursion, "Anything"], `Recursion (${recursion}) is archived. Run "recall tree restore ${recursion}" to bring it back first.`);
   });
 
+  it("refuses the title the part already has", async () => {
+    const app = appWithBooks();
+    const recursion = id(app, "Recursion");
+    await expectRefused(app, ["tree", "rename", recursion, "Recursion"], `Recursion (${recursion}) already has that title.`);
+  });
+
   it("shows its usage without a title", async () => {
     const app = appWithBooks();
     expect(await recall(app, "tree", "rename", id(app, "Recursion"))).toBe(2);
@@ -96,6 +102,14 @@ describe("recall tree move", () => {
     await expectRefused(app, ["tree", "move", binary, recursion], `Recursion (${recursion}) is a concept, and only a group can hold other parts. Move into a group, or to top.`);
     const searching = id(app, "Searching");
     await expectRefused(app, ["tree", "move", recursion, searching, "4"], `Searching (${searching}) holds 2 other parts, so the position must be from 1 to 3.`);
+  });
+
+  it("refuses a move to where the part already is", async () => {
+    const app = appWithBooks();
+    const recursion = id(app, "Recursion");
+    await expectRefused(app, ["tree", "move", recursion, "top"], `Recursion (${recursion}) is already there.`);
+    const binary = id(app, "Binary search");
+    await expectRefused(app, ["tree", "move", binary, id(app, "Searching"), "1"], `Binary search (${binary}) is already there.`);
   });
 
   it("shows its usage for a position that is not a number from 1", async () => {

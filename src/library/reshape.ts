@@ -29,6 +29,7 @@ export type TreeEditor = (books: readonly BookTree[], firstNewId: NodeId) => Edi
 export function renameNode(id: NodeId, title: string): TreeEditor {
   return (books) => {
     const { book, node } = studiedNode(books, id);
+    if (node.title === title) throw new RefusedEdit(`${nameOf(node)} already has that title.`);
     return {
       book: book.source.id,
       tree: replaceNode(book.tree, id, (old) => [{ ...old, title }]),
@@ -51,11 +52,12 @@ export function moveNode(id: NodeId, target: NodeId | "top", position: number | 
     const insert = (children: readonly TreeNode[]) => insertAmongStudied(children, index, moving.node);
     const placed = into === null ? insert(without) : replaceNode(without, into.id, (group) => [group.kind === "group" ? { ...group, children: insert(group.children) } : group]);
     const { tree, emptied } = archiveEmptiedGroups(placed);
-    const moved = existingNode([{ ...moving.book, tree }], id);
+    const [from, to] = [placeOf(moving), placeOf(existingNode([{ ...moving.book, tree }], id))];
+    if (from.group?.id === to.group?.id && from.position === to.position) throw new RefusedEdit(`${nameOf(moving.node)} is already there.`);
     return {
       book: moving.book.source.id,
       tree,
-      edit: { kind: "move", node: titled(moving.node), from: placeOf(moving), to: placeOf(moved), emptied: emptied.map(titled) },
+      edit: { kind: "move", node: titled(moving.node), from, to, emptied: emptied.map(titled) },
     };
   };
 }
