@@ -99,16 +99,39 @@ const storedAttemptRow = z.object({
   yours: rating.nullable(),
 });
 
+const storedIdeaScores = z
+  .string()
+  .transform((text): unknown => JSON.parse(text))
+  .pipe(z.array(scoredIdea));
+
 const graderGradeRow = z.object({
   rating,
   grader: z.string(),
   at: z.number().int().transform((ms) => new Date(ms)),
-  ideas: z
-    .string()
-    .nullable()
-    .transform((text): unknown => (text === null ? [] : JSON.parse(text)))
-    .pipe(z.array(scoredIdea)),
+  ideas: storedIdeaScores.nullable().transform((ideas) => ideas ?? []),
 });
+
+const ideaScoresRow = z.object({ conceptId: nodeId, ideas: storedIdeaScores });
+
+export function readIdeaScoresByConcept(db: Db): Map<NodeId, ScoredIdea[][]> {
+  const rows = z.array(ideaScoresRow).parse(
+    db
+      .prepare(
+        `select conceptId, ideas from (
+           select attempt.node_id as conceptId, attempt.ended_at as endedAt, attempt.id,
+             (select idea_scores from grade where grade.attempt_id = attempt.id and given_by = 'grader'
+              order by grade.at desc, grade.id desc limit 1) as ideas
+           from attempt where attempt.outcome = 'finished'
+         )
+         where ideas is not null
+         order by endedAt desc, id desc`,
+      )
+      .all(),
+  );
+  const byConcept = new Map<NodeId, ScoredIdea[][]>();
+  for (const { conceptId, ideas } of rows) byConcept.set(conceptId, [...(byConcept.get(conceptId) ?? []), ideas]);
+  return byConcept;
+}
 
 export function readAttempt(db: Db, id: AttemptId): StoredAttempt | undefined {
   const row = storedAttemptRow.optional().parse(

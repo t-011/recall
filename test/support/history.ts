@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "../../src/db/open.js";
+import type { IdeaScore } from "../../src/grading/grader.js";
 import type { Rating } from "../../src/grading/rating.js";
 import { type NodeId, nodeId, type SourceId, sourceId } from "../../src/library/ids.js";
 import { type AttemptId, attemptId, type AttemptOutcome } from "../../src/reviews/attempt.js";
@@ -32,20 +33,25 @@ export function insertAttempt(db: Db, attempt: { node: NodeId; startedAt: Date; 
   return attemptId.parse(Number(inserted.lastInsertRowid));
 }
 
-export function insertGrade(db: Db, grade: { attempt: AttemptId; at: Date; rating: Rating; givenBy: "grader" | "you" }): void {
-  db.prepare("insert into grade (attempt_id, at, rating, given_by, grader) values (?, ?, ?, ?, ?)").run(
+export function insertGrade(
+  db: Db,
+  grade: { attempt: AttemptId; at: Date; rating: Rating; givenBy: "grader" | "you"; grader?: string; ideas?: IdeaScore[] },
+): void {
+  const ideaScores = grade.ideas?.map((score, index) => ({ id: index + 1, text: `idea ${index + 1}`, score }));
+  db.prepare("insert into grade (attempt_id, at, rating, given_by, grader, idea_scores) values (?, ?, ?, ?, ?, ?)").run(
     grade.attempt,
     grade.at.getTime(),
     grade.rating,
     grade.givenBy,
-    grade.givenBy === "grader" ? "socratic" : null,
+    grade.givenBy === "grader" ? (grade.grader ?? "socratic") : null,
+    ideaScores === undefined ? null : JSON.stringify(ideaScores),
   );
 }
 
-export function insertReview(db: Db, review: { node: NodeId; endedAt: Date; rating: Rating; minutes?: number }): AttemptId {
+export function insertReview(db: Db, review: { node: NodeId; endedAt: Date; rating: Rating; minutes?: number; ideas?: IdeaScore[] }): AttemptId {
   const startedAt = new Date(review.endedAt.getTime() - (review.minutes ?? 5) * 60_000);
   const attempt = insertAttempt(db, { node: review.node, startedAt, ended: { at: review.endedAt, outcome: "finished" } });
-  insertGrade(db, { attempt, at: review.endedAt, rating: review.rating, givenBy: "grader" });
+  insertGrade(db, { attempt, at: review.endedAt, rating: review.rating, givenBy: "grader", ...(review.ideas === undefined ? {} : { ideas: review.ideas }) });
   return attempt;
 }
 
