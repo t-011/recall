@@ -1,3 +1,4 @@
+import type { Claude } from "../claude/claude.js";
 import type { Db } from "../db/open.js";
 
 export interface Terminal {
@@ -10,6 +11,7 @@ export interface App {
   db: Db;
   terminal: Terminal;
   now(): Date;
+  claude(): Claude;
 }
 
 export type ExitCode = 0 | 1 | 2;
